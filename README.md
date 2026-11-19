@@ -112,7 +112,7 @@ By default, Parafashion is tailored for clothing patterns that exhibit bilateral
 
 Open a model with texture UVs and a source image. Parafashion uses the existing
 `txt.png` convention or the diffuse image (`map_Kd`) in the OBJ's MTL file.
-The texture workflow currently uses one ismage per model.
+The texture workflow currently uses one image per model.
 
 1. Turn on **Textured** to see the original image on the 3D garment.
 2. Run **Batch Process**. With **Draw UV Mesh** enabled, the 2D pieces show
@@ -142,7 +142,6 @@ Parafashion does not guess the physical unit of your input 3D mesh. Instead, use
 - **Unified 1:1 millimeter SVG output:** Exported `_patch.svg` files use millimeters consistently across both physical `<svg width="<W>mm" height="<H>mm">` and `viewBox` / `<path>` coordinates (`1 SVG user unit = 1 mm`). This overrides `QSvgGenerator`'s default 72 DPI pt-to-mm conversion so patterns print and cut at true physical size.
 - **Console feedback:** On startup, the terminal prints the loaded deformed mesh bounding-box dimensions (`DimX`, `DimY`, `DimZ`, `diag`) to help verify the model's unit. On each SVG export, it prints the active `Model Unit` and scale factor along with the computed canvas dimensions.
 - **Impact of selecting the wrong unit:** Because SVG annotation sizes are fixed in millimeters (`penwidth = 2`, `boundSize = 15`, `fontsize = 7`, `margin >= 30`), choosing a unit that is too small makes strokes, seam allowances, and labels appear huge relative to the pattern pieces (or vice versa). In addition, `_patch.png` is rasterized inside a `4000 × 4000` px maximum bounding box preserving aspect ratio, whereas the vector `_patch.svg` retains exact un-clamped millimeter coordinates.
-
 ## (Alternatively) using QT Creator
 
 Open the .pro file, all the path in the .pri should be already ok.
