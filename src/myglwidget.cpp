@@ -47,6 +47,7 @@
 #include <tracing/mesh_type.h>
 #include "myglwidget.h"
 #include "texture_gl_utils.h"
+#include "unit_scale.h"
 #include <wrap/qt/trackball.h>
 #include <wrap/qt/anttweakbarMapper.h>
 #include <wrap/gl/gl_field.h>
@@ -110,6 +111,7 @@ int selectedF=-1;
 //typedef FieldSmoother<TraceMesh> FieldSmootherType;
 //FieldSmootherType::SmoothParam FieldParam;
 vcg::GLW::DrawMode drawmode=vcg::GLW::DMSmooth;     /// the current drawmode
+parafashion::ModelUnit modelUnit = parafashion::kDefaultModelUnit;
 
 bool do_rotate=false;
 bool do_anim=false;
@@ -516,13 +518,10 @@ void DoGenerateSVG(std::string ProjM)
     pathPatch=ProjM+"_patch.svg";
     std::string pathPatchPNG=ProjM;
     pathPatchPNG=ProjM+"_patch.png";
-    float scale = 1000.0f;
-    float meshDiag = deformed_mesh.bbox.Diag();
-    if (meshDiag > 100.0f)
-        scale = 1.0f; // Mesh is already in millimeters (e.g. dress)
-    else if (meshDiag > 10.0f)
-        scale = 10.0f; // Mesh is in centimeters (e.g. skirt)
-    // otherwise mesh is in meters (scale = 1000.0f to convert to mm)
+    float scale = parafashion::unitToMillimetersScale(modelUnit);
+    std::cout << "Exporting SVG with model unit: "
+              << parafashion::modelUnitLabel(modelUnit)
+              << " (scale to mm: " << scale << ")" << std::endl;
 
     SvgExporter<TraceMesh>::ExportUVPolyline(deformed_mesh,
                                              pathPatch.c_str(),
@@ -847,6 +846,16 @@ void InitBar(QWidget *w) // AntTweakBar menu
     TwAddButton(barFashion,"BatchProcess",BatchProcess,0,"label='Batch Process'");
     //TwAddButton(barFashion,"BatchProcess 2",BatchProcess2,0,"label='Batch Process 2'");
     TwAddButton(barFashion,"RemoveAlongSym",RemoveAlongSymmetryLine,0,"label='Remove Along Symmetry'");
+    TwAddSeparator(barFashion, NULL, NULL);
+    TwEnumVal modelUnits[3] = {
+        {parafashion::UnitMM, parafashion::modelUnitLabel(parafashion::UnitMM)},
+        {parafashion::UnitCM, parafashion::modelUnitLabel(parafashion::UnitCM)},
+        {parafashion::UnitM,  parafashion::modelUnitLabel(parafashion::UnitM)}
+    };
+    TwType modelUnitType = TwDefineEnum("ModelUnit", modelUnits, 3);
+    TwAddVarRW(barFashion, "ModelUnit", modelUnitType, &modelUnit,
+               " label='Model Unit' help='Input 3D model unit (mm, cm, m) used to scale SVG export to mm.' ");
+
     TwAddButton(barFashion,"GenerateSVG",GenerateSVG,0,"label='Generate SVG'");
 
 
@@ -919,6 +928,11 @@ MyGLWidget::MyGLWidget(QWidget *parent)
     std::cout<<"Loaded "<<deformed_mesh.face.size()<<" faces of deformed mesh "<<std::endl;
     std::cout<<"Loaded "<<deformed_mesh.vert.size()<<" vertices of deformed mesh  "<<std::endl;
     deformed_mesh.UpdateAttributes();
+    std::cout << "Deformed mesh bbox size: ("
+              << deformed_mesh.bbox.DimX() << ", "
+              << deformed_mesh.bbox.DimY() << ", "
+              << deformed_mesh.bbox.DimZ() << "), diag="
+              << deformed_mesh.bbox.Diag() << std::endl;
 
     Loaded=reference_mesh.LoadMesh(pathRef.c_str());
     //Loaded=LoadTriMesh(reference_mesh,pathRef.c_str());

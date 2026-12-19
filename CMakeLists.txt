@@ -76,3 +76,7 @@ add_executable(test_texture_loading tests/test_texture_loading.cpp)
 target_include_directories(test_texture_loading PRIVATE include)
 target_link_libraries(test_texture_loading Qt5::Core Qt5::Gui)
 add_test(NAME test_texture_loading COMMAND test_texture_loading WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
+add_executable(test_unit_scale tests/test_unit_scale.cpp)
+target_include_directories(test_unit_scale PRIVATE include)
+add_test(NAME test_unit_scale COMMAND test_unit_scale)

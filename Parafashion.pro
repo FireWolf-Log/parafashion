@@ -70,6 +70,7 @@ INCLUDEPATH += $$LIBIGLPATH/include
 HEADERS += include/symmetrizer.h \
     include/parametrizer.h \
     include/svg_exporter.h \
+    include/unit_scale.h \
     include/field_computation.h \
     include/animation_manager.h \
     include/myglwidget.h \

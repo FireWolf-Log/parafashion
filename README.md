@@ -97,6 +97,20 @@ By default, Parafashion is tailored for clothing patterns that exhibit bilateral
 3. Click **`Batch Process`** (or step through `Compute Field` $\to$ `Trace Paths` $\to$ `Parametrize Deformed`) to unwrap and flatten the full mesh.
 
 
+### Input 3D Model Units & SVG Scale
+
+Parafashion does not guess the physical unit of your input 3D mesh. Instead, use the **`Model Unit`** combobox in the left control panel (directly above **`Generate SVG`**) to declare the unit of the imported model when exporting patterns in millimeters:
+
+| `Model Unit` | Scale to SVG (`mm`) | When to use |
+| :--- | :---: | :--- |
+| **`m`** *(default)* | `1000×` | Mesh coordinates are in meters |
+| **`cm`** | `10×` | Mesh coordinates are in centimeters |
+| **`mm`** | `1×` | Mesh coordinates are already in millimeters |
+
+- **Export-only scope:** `Model Unit` affects **`Generate SVG`** and **`Save Data`** (`_patch.svg` and `_patch.png`). Changing it takes effect immediately on the next export without reloading or re-parametrizing. The exported `_patch.obj` and `_UV.txt` files stay in the input mesh's native units.
+- **Console feedback:** On startup, the terminal prints the loaded deformed mesh bounding-box dimensions (`DimX`, `DimY`, `DimZ`, `diag`) to help verify the model's unit. On each SVG export, it prints the active `Model Unit` and scale factor along with the computed canvas dimensions.
+- **Impact of selecting the wrong unit:** Because SVG annotation sizes are fixed in millimeters (`penwidth = 2`, `boundSize = 15`, `fontsize = 7`, `margin >= 30`), choosing a unit that is too small makes strokes, seam allowances, and labels appear huge relative to the pattern pieces (or vice versa). In addition, `_patch.png` is rasterized inside a `4000 × 4000` px maximum bounding box preserving aspect ratio, whereas the vector `_patch.svg` retains exact un-clamped millimeter coordinates.
+
 ## (Alternatively) using QT Creator
 
 Open the .pro file, all the path in the .pri should be already ok.
