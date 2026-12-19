@@ -14,6 +14,7 @@
 //#include <vcg/complex/algorithms/update/flag.h>
 #include <QSvgRenderer>
 #include <QIcon>
+#include "unit_scale.h"
 
 template <class TriMeshType>
 class SvgExporter
@@ -321,8 +322,8 @@ public:
         pp.width = std::ceil(TotalBBox.DimX() + 2.0f * margin);
         pp.height = std::ceil(TotalBBox.DimY() + 2.0f * margin);
 
-        std::cout << "SVG Canvas Width: " << pp.width << ", Height: " << pp.height 
-                  << " (Margin: " << margin << ")" << std::endl;
+        std::cout << "SVG Canvas Width: " << pp.width << " mm, Height: " << pp.height
+                  << " mm (Margin: " << margin << " mm)" << std::endl;
 
 
         std::vector< std::vector< std::vector<Point2f> > > outline2VecVec(outline2Vec.size());
@@ -333,7 +334,10 @@ public:
         }
 
         Outline2Dumper::dumpOutline2VecSVG(pathSVG,outline2VecVec,trVec,Label,trText,LabelRad,pp);
-
+        if (!parafashion::fixSvgPhysicalDimensionsMm(pathSVG, pp.width, pp.height)) {
+            std::cerr << "Warning: failed to set physical mm dimensions in SVG header: "
+                      << pathSVG << std::endl;
+        }
 
         SVGTxt = QIcon(pathSVG).pixmap(QSize(4000,4000)).toImage();
         for (size_t x=0;x<SVGTxt.width()*SVGTxt.height();x++)

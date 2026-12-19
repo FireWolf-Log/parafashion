@@ -108,6 +108,7 @@ Parafashion does not guess the physical unit of your input 3D mesh. Instead, use
 | **`mm`** | `1×` | Mesh coordinates are already in millimeters |
 
 - **Export-only scope:** `Model Unit` affects **`Generate SVG`** and **`Save Data`** (`_patch.svg` and `_patch.png`). Changing it takes effect immediately on the next export without reloading or re-parametrizing. The exported `_patch.obj` and `_UV.txt` files stay in the input mesh's native units.
+- **Unified 1:1 millimeter SVG output:** Exported `_patch.svg` files use millimeters consistently across both physical `<svg width="<W>mm" height="<H>mm">` and `viewBox` / `<path>` coordinates (`1 SVG user unit = 1 mm`). This overrides `QSvgGenerator`'s default 72 DPI pt-to-mm conversion so patterns print and cut at true physical size.
 - **Console feedback:** On startup, the terminal prints the loaded deformed mesh bounding-box dimensions (`DimX`, `DimY`, `DimZ`, `diag`) to help verify the model's unit. On each SVG export, it prints the active `Model Unit` and scale factor along with the computed canvas dimensions.
 - **Impact of selecting the wrong unit:** Because SVG annotation sizes are fixed in millimeters (`penwidth = 2`, `boundSize = 15`, `fontsize = 7`, `margin >= 30`), choosing a unit that is too small makes strokes, seam allowances, and labels appear huge relative to the pattern pieces (or vice versa). In addition, `_patch.png` is rasterized inside a `4000 × 4000` px maximum bounding box preserving aspect ratio, whereas the vector `_patch.svg` retains exact un-clamped millimeter coordinates.
 
