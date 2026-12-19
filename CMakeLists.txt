@@ -80,3 +80,7 @@ add_test(NAME test_texture_loading COMMAND test_texture_loading WORKING_DIRECTOR
 add_executable(test_unit_scale tests/test_unit_scale.cpp)
 target_include_directories(test_unit_scale PRIVATE include)
 add_test(NAME test_unit_scale COMMAND test_unit_scale)
+
+add_executable(test_svg_scale_match tests/test_svg_scale_match.cpp)
+target_include_directories(test_svg_scale_match PRIVATE include)
+add_test(NAME test_svg_scale_match COMMAND test_svg_scale_match WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
