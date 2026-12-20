@@ -7,65 +7,112 @@
 - **分支範圍**：本文件對應目前分支 `feat/unit-handling`，包含本 fork 新增的 **`Symmetric Model`** 與 **`Model Unit`**。
 - **相關文件**：輸入網格與匯出規格請參閱 [input-mesh-guide.md](input-mesh-guide.md)。
 
-> **主要參考原始碼**：`src/myglwidget.cpp`、`include/parafashion.h`、`include/field_computation.h`、`include/parametrizer.h`、`include/animation_manager.h`、`include/svg_exporter.h`、`include/unit_scale.h`、`lib/xfield_tracer/tracing/patch_tracer.h`、`lib/xfield_tracer/tracing/patch_manager.h`、`lib/xfield_tracer/tracing/tracer_interface.h`、`lib/garment-flattening/src/param/multi_patch_param.cpp`、`lib/garment-flattening/src/param/cloth_param.cpp`、`configs/final_config.json`。
+> **主要參考原始碼**：`src/myglwidget.cpp`、`include/parafashion.h`、`include/field_computation.h`、`include/smooth_field_directional.h`、`include/parametrizer.h`、`include/animation_manager.h`、`include/svg_exporter.h`、`include/unit_scale.h`、`lib/xfield_tracer/tracing/patch_tracer.h`、`lib/xfield_tracer/tracing/patch_manager.h`、`lib/xfield_tracer/tracing/tracer_interface.h`、`lib/garment-flattening/src/param/multi_patch_param.cpp`、`lib/garment-flattening/src/param/cloth_param.cpp`、`lib/garment-flattening/src/param/bary_optimizer.cpp`、`lib/garment-flattening/src/param/metrics.cpp`、`lib/vcglib/vcg/complex/algorithms/parametrization/distortion.h`、`configs/final_config.json`。
 
 ---
 
 ## 完整參數速查表（依面板由上到下順序）
 
-| # | 區塊 | 介面名稱 | 型別 | 預設值 | 一句話說明 |
-|---:|---|---|---|---:|---|
-| 1 | 顯示／動畫／著色 | `Draw Mode` | Enum | `Smooth` | 3D 網格著色與線框顯示模式 |
-| 2 | 顯示／動畫／著色 | `Draw 3D Mesh` | Bool | `true` | 顯示或隱藏整個 3D 場景 |
-| 3 | 顯示／動畫／著色 | `Draw UV Mesh` | Bool | `false` | 顯示或隱藏已展開的 2D UV 裁片 |
-| 4 | 顯示／動畫／著色 | `Textured` | Bool | `false` | 在 3D 與 2D UV 上顯示載入的貼圖 |
-| 5 | 顯示／動畫／著色 | `Rotate` | Bool | `false` | 讓 3D 模型繞 `+Y` 軸自動旋轉 |
-| 6 | 顯示／動畫／著色 | `Field Anim Mode` | Enum | `Field Anim None` | 多影格動畫時的視覺化場模式 |
-| 7 | 顯示／動畫／著色 | `Animate` | Bool | `false` | 循環播放多影格動畫 |
-| 8 | 顯示／動畫／著色 | `CurrentFrame` | Int | `-1` | 手動切換到指定動畫影格 |
-| 9 | 顯示／動畫／著色 | `Color Distortion` | Button | — | 依目前 `UV Mode` 計算並著色形變／應變分布 |
-| 10 | 顯示／動畫／著色 | `Color Patch` | Button | — | 依裁片 ID（Patch）分散上色 |
-| 11 | 顯示／動畫／著色 | `Color None` | Button | — | 將網格表面設為純白色 |
-| 12 | 顯示／動畫／著色 | `Draw Deformed` | Bool | `true` | 顯示主處理網格與裁片邊界 |
-| 13 | 顯示／動畫／著色 | `Draw Reference` | Bool | `true` | 顯示參考網格（預設橘黃色） |
-| 14 | 顯示／動畫／著色 | `Draw Field` | Bool | `false` | 顯示十字方向場與奇異點 |
-| 15 | 顯示／動畫／著色 | `Draw Symm Plane` | Bool | `false` | 顯示 `X = 0` 對稱基準平面 |
-| 16 | 顯示／動畫／著色 | `Draw Constraints` | Bool | `true` | 以粗紅線顯示特徵／手繪縫線約束 |
-| 17 | 核心打版流程 | `Symmetric Model` | Bool | `true` | 是否啟用 `X = 0` 雙邊對稱處理 *(fork 新增)* |
-| 18 | 核心打版流程 | `Symmetrize Deformed` | Button | — | 單步執行對稱化與手繪約束套用 |
-| 19 | 核心打版流程 | `Field Mode` | Enum | `Curvature` | 十字方向場計算模式 |
-| 20 | 核心打版流程 | `Compute Field` | Button | — | 單步計算方向場並顯示 |
-| 21 | 核心打版流程 | `Match Valence` | Bool | `false` | 強制裁片角點數等於期望價數 |
-| 22 | 核心打版流程 | `Patch Mode` | Enum | `Avg T-Junctions` | 移除縫線時對 T 字接縫的拆分策略 |
-| 23 | 核心打版流程 | `Max Corners` | Int | `8` | 單一裁片允許的最大角點數 |
-| 24 | 核心打版流程 | `Allow SelfGlue` | Bool | `true` | 允許裁片自我縫合（如圓筒袖、褲管） |
-| 25 | 核心打版流程 | `Allow Darts` | Bool | `false` | 允許產生省道（未貫穿裁片的局部切口） |
-| 26 | 核心打版流程 | `Dart Interval` | Int | `3` | 縮短省道時將縫線切分成幾等分逐段嘗試 |
-| 27 | 核心打版流程 | `Trace Paths` | Button | — | 單步追蹤縫線並分區裁片 |
-| 28 | 核心打版流程 | `Boundary Tolerance` | Double | `0.03` | 2D UV 排版時各裁片之間的間距比例 |
-| 29 | 核心打版流程 | `UV Mode` | Enum | `Cloth` | 選擇 2D 展開演算法 |
-| 30 | 核心打版流程 | `Dart Continuity` | Bool | `true` | 布料展開時約束省道兩側對稱與等長 |
-| 31 | 核心打版流程 | `Seams Continuity` | Bool | `true` | 布料展開時聯合最佳化相鄰裁片縫線一致性 |
-| 32 | 核心打版流程 | `Parametrize Deformed` | Button | — | 單步執行 2D 展開並開啟 UV 預覽 |
-| 33 | 批次進階控制 | `Rem Symmetry` | Bool | `false` | 批次處理後自動嘗試移除對稱中線縫線 |
-| 34 | 批次進階控制 | `Check Stress` | Bool | `true` | 追蹤與合併縫線時是否檢查應變上限 |
-| 35 | 批次進階控制 | `Simplify to Test` | Bool | `false` | 應變測試前先簡化重網格化副本以加速試算 |
-| 36 | 批次進階控制 | `Max Compression` | Double | `-0.05` | 允許的最大壓縮應變下限（`-5%`） |
-| 37 | 批次進階控制 | `Max Tension` | Double | `0.05` | 允許的最大拉伸應變上限（`+5%`） |
-| 38 | 批次進階控制 | `Sample Rate` | Double | `1.0` | 迴圈縫線追蹤的起點採樣比例 `(0, 1]` |
-| 39 | 批次進階控制 | `Priority Mode` | Enum | `Blend` | 新增候選縫線時的追蹤優先策略 |
-| 40 | 批次進階控制 | `Check UV Inters` | Bool | `true` | 縮短省道時檢查周邊是否發生 UV 自交 |
-| 41 | 批次進階控制 | `Smooth Before Remove` | Bool | `true` | 最終移除縫線前先平滑縫線邊界 |
-| 42 | 批次進階控制 | `Check T Junction` | Bool | `true` | 移除縫線前是否阻擋中段含 T-Junction 的路徑 |
-| 43 | 批次進階控制 | `Final Removal` | Bool | `true` | 完成切分後是否執行多餘縫線精簡移除 |
-| 44 | 批次進階控制 | `Use Frames` | Bool | `false` | 多姿勢聯合展開 *(需 `#ifdef MULTI_FRAME` 編譯)* |
-| 45 | 批次進階控制 | `Batch Process` | Button | — | 一鍵執行完整自動打版流程 |
-| 46 | 批次進階控制 | `Remove Along Symmetry` | Button | — | 手動嘗試移除 `X = 0` 中線上的縫線 |
-| 47 | 單位／匯出／除錯 | `Model Unit` | Enum | `m` | 宣告輸入 3D 模型單位供 SVG 1:1 輸出 *(fork 新增)* |
-| 48 | 單位／匯出／除錯 | `Generate SVG` | Button | — | 匯出 `_patch.svg`、`_patch.png` 與 `_patch.txt` |
-| 49 | 單位／匯出／除錯 | `Save Data` | Button | — | 匯出所有結果檔（OBJ、UV、Patch、SVG、PNG） |
-| 50 | 單位／匯出／除錯 | `Save Debug Patches` | Button | — | 逐片匯出獨立 3D 與 UV OBJ 檔 |
-| 51 | 單位／匯出／除錯 | `Test Colorization` | Button | — | 依高斯曲率上色並輸出 `TestCol.ply`（開發測試） |
+| # | 區塊 | 介面名稱 | 型別 | 預設值 | 物理量／單位 | 一句話說明 |
+|---:|---|---|---|---:|---|---|
+| 1 | 顯示／動畫／著色 | `Draw Mode` | Enum | `Smooth` | — | 3D 網格著色與線框顯示模式 |
+| 2 | 顯示／動畫／著色 | `Draw 3D Mesh` | Bool | `true` | — | 顯示或隱藏整個 3D 場景 |
+| 3 | 顯示／動畫／著色 | `Draw UV Mesh` | Bool | `false` | — | 顯示或隱藏已展開的 2D UV 裁片 |
+| 4 | 顯示／動畫／著色 | `Textured` | Bool | `false` | — | 在 3D 與 2D UV 上顯示載入的貼圖 |
+| 5 | 顯示／動畫／著色 | `Rotate` | Bool | `false` | — *(僅視角每幀 `0.4°`)* | 讓 3D 模型繞 `+Y` 軸自動旋轉 |
+| 6 | 顯示／動畫／著色 | `Field Anim Mode` | Enum | `Field Anim None` | 視覺化：主曲率各向異性／動態伸縮比（無因次） | 多影格動畫時的視覺化場模式 |
+| 7 | 顯示／動畫／著色 | `Animate` | Bool | `false` | — | 循環播放多影格動畫 |
+| 8 | 顯示／動畫／著色 | `CurrentFrame` | Int | `-1` | — *(影格索引)* | 手動切換到指定動畫影格 |
+| 9 | 顯示／動畫／著色 | `Color Distortion` | Button | — | 視覺化：線應變 $\varepsilon$／形變能（無因次） | 依目前 `UV Mode` 計算並著色形變／應變分布 |
+| 10 | 顯示／動畫／著色 | `Color Patch` | Button | — | — | 依裁片 ID（Patch）分散上色 |
+| 11 | 顯示／動畫／著色 | `Color None` | Button | — | — | 將網格表面設為純白色 |
+| 12 | 顯示／動畫／著色 | `Draw Deformed` | Bool | `true` | — | 顯示主處理網格與裁片邊界 |
+| 13 | 顯示／動畫／著色 | `Draw Reference` | Bool | `true` | — | 顯示參考網格（預設橘黃色） |
+| 14 | 顯示／動畫／著色 | `Draw Field` | Bool | `false` | — | 顯示十字方向場與奇異點 |
+| 15 | 顯示／動畫／著色 | `Draw Symm Plane` | Bool | `false` | — | 顯示 `X = 0` 對稱基準平面 |
+| 16 | 顯示／動畫／著色 | `Draw Constraints` | Bool | `true` | — | 以粗紅線顯示特徵／手繪縫線約束 |
+| 17 | 核心打版流程 | `Symmetric Model` | Bool | `true` | — *(幾何對稱假設)* | 是否啟用 `X = 0` 雙邊對稱處理 *(fork 新增)* |
+| 18 | 核心打版流程 | `Symmetrize Deformed` | Button | — | — | 單步執行對稱化與手繪約束套用 |
+| 19 | 核心打版流程 | `Field Mode` | Enum | `Curvature` | 模型開關（內部依主曲率 $\kappa$，$L^{-1}$） | 十字方向場計算模式 |
+| 20 | 核心打版流程 | `Compute Field` | Button | — | — | 單步計算方向場並顯示 |
+| 21 | 核心打版流程 | `Match Valence` | Bool | `false` | — | 強制裁片角點數等於期望價數 |
+| 22 | 核心打版流程 | `Patch Mode` | Enum | `Avg T-Junctions` | — | 移除縫線時對 T 字接縫的拆分策略 |
+| 23 | 核心打版流程 | `Max Corners` | Int | `8` | — | 單一裁片允許的最大角點數 |
+| 24 | 核心打版流程 | `Allow SelfGlue` | Bool | `true` | 結構開關（可展曲面單片包覆，無單位） | 允許裁片自我縫合（如圓筒袖、褲管） |
+| 25 | 核心打版流程 | `Allow Darts` | Bool | `false` | 結構開關（依高斯曲率 $K$，$L^{-2}$） | 允許產生省道（未貫穿裁片的局部切口） |
+| 26 | 核心打版流程 | `Dart Interval` | Int | `3` | — *(演算法切分段數)* | 縮短省道時將縫線切分成幾等分逐段嘗試 |
+| 27 | 核心打版流程 | `Trace Paths` | Button | — | — | 單步追蹤縫線並分區裁片 |
+| 28 | 核心打版流程 | `Boundary Tolerance` | Double | `0.03` | **相對間距比例（無因次；換算後為長度 $L$）** | 2D UV 排版時各裁片之間的間距比例 |
+| 29 | 核心打版流程 | `UV Mode` | Enum | `Cloth` | 材料／變形本構模型（無單位） | 選擇 2D 展開演算法 |
+| 30 | 核心打版流程 | `Dart Continuity` | Bool | `true` | 縫合相容性開關（省道弧長／對稱誤差，長度 $L$） | 布料展開時約束省道兩側對稱與等長 |
+| 31 | 核心打版流程 | `Seams Continuity` | Bool | `true` | 縫合相容性開關（縫線長度／對位誤差，長度 $L$） | 布料展開時聯合最佳化相鄰裁片縫線一致性 |
+| 32 | 核心打版流程 | `Parametrize Deformed` | Button | — | — | 單步執行 2D 展開並開啟 UV 預覽 |
+| 33 | 批次進階控制 | `Rem Symmetry` | Bool | `false` | — | 批次處理後自動嘗試移除對稱中線縫線 |
+| 34 | 批次進階控制 | `Check Stress` | Bool | `true` | 應變檢查開關（超標面積 $L^2$） | 追蹤與合併縫線時是否檢查應變上限 |
+| 35 | 批次進階控制 | `Simplify to Test` | Bool | `false` | — *(試算加速重網格)* | 應變測試前先簡化重網格化副本以加速試算 |
+| 36 | 批次進階控制 | `Max Compression` | Double | `-0.05` | **壓縮線應變下限 $\varepsilon_{\min}$（無因次，小數／`%`）** | 允許的最大壓縮應變下限（`-5%`） |
+| 37 | 批次進階控制 | `Max Tension` | Double | `0.05` | **拉伸線應變上限 $\varepsilon_{\max}$（無因次，小數／`%`）** | 允許的最大拉伸應變上限（`+5%`） |
+| 38 | 批次進階控制 | `Sample Rate` | Double | `1.0` | — *(演算法採樣比例)* | 迴圈縫線追蹤的起點採樣比例 `(0, 1]` |
+| 39 | 批次進階控制 | `Priority Mode` | Enum | `Blend` | — | 新增候選縫線時的追蹤優先策略 |
+| 40 | 批次進階控制 | `Check UV Inters` | Bool | `true` | 幾何可行性開關（平面布片無自交，無單位） | 縮短省道時檢查周邊是否發生 UV 自交 |
+| 41 | 批次進階控制 | `Smooth Before Remove` | Bool | `true` | — | 最終移除縫線前先平滑縫線邊界 |
+| 42 | 批次進階控制 | `Check T Junction` | Bool | `true` | — | 移除縫線前是否阻擋中段含 T-Junction 的路徑 |
+| 43 | 批次進階控制 | `Final Removal` | Bool | `true` | — | 完成切分後是否執行多餘縫線精簡移除 |
+| 44 | 批次進階控制 | `Use Frames` | Bool | `false` | 多姿勢動態變形開關（無單位） | 多姿勢聯合展開 *(需 `#ifdef MULTI_FRAME` 編譯)* |
+| 45 | 批次進階控制 | `Batch Process` | Button | — | — | 一鍵執行完整自動打版流程 |
+| 46 | 批次進階控制 | `Remove Along Symmetry` | Button | — | — | 手動嘗試移除 `X = 0` 中線上的縫線 |
+| 47 | 單位／匯出／除錯 | `Model Unit` | Enum | `m` | **長度單位／空間尺度（`mm` / `cm` / `m`）** | 宣告輸入 3D 模型單位供 SVG 1:1 輸出 *(fork 新增)* |
+| 48 | 單位／匯出／除錯 | `Generate SVG` | Button | — | 內建實體輸出尺寸（`mm`：縫份 `15`、線寬 `2` 等） | 匯出 `_patch.svg`、`_patch.png` 與 `_patch.txt` |
+| 49 | 單位／匯出／除錯 | `Save Data` | Button | — | 同 `Generate SVG` | 匯出所有結果檔（OBJ、UV、Patch、SVG、PNG） |
+| 50 | 單位／匯出／除錯 | `Save Debug Patches` | Button | — | — | 逐片匯出獨立 3D 與 UV OBJ 檔 |
+| 51 | 單位／匯出／除錯 | `Test Colorization` | Button | — | 視覺化：高斯曲率 $K$（$L^{-2}$，依名次映射） | 依高斯曲率上色並輸出 `TestCol.ply`（開發測試） |
+
+---
+
+## 具實際物理意義的參數總覽（物理量與單位）
+
+面板上的 51 個控制項中，多數屬於視覺化顯示、拓撲策略或演算法加速開關；**真正對應實際物理量、材料行為或實體成衣製造尺度**的參數可分為以下三類（下文以 $L$ 表示輸入模型的空間長度單位，即 `Model Unit` 所宣告的 `mm`、`cm` 或 `m`）：
+
+### 一、直接具數值物理量與單位的參數（4 項）
+
+| # | 參數名稱 | 對應物理量 | 數學定義（依實作） | 單位與量綱 | 關鍵物理與實作說明 |
+|---:|---|---|---|---|---|
+| 36 | **`Max Compression`** | **壓縮線應變下限**（Compressive linear / engineering strain, $\varepsilon_{\min}$） | `Cloth`：$\varepsilon_u = \frac{L_{2\text{D},u}}{L_{3\text{D},u}} - 1$、$\varepsilon_v = \frac{L_{2\text{D},v}}{L_{3\text{D},v}} - 1$<br>`Conformal`/`Arap` 試算：三邊平均 $1 - \frac{L_{2\text{D},\text{scaled}}}{L_{3\text{D}}}$ | **無因次**（$\text{m}/\text{m}$）；以小數輸入，對應百分比（預設 `-0.05` = `-5%`） | 實質為**應變（Strain）**而非應力（Stress，Pa），系統不含楊氏模數 $E$。在 `Cloth` 中負值代表 2D 展開長度短於 3D 曲面長度（布料穿著時需受拉）。 |
+| 37 | **`Max Tension`** | **拉伸線應變上限**（Tensile linear / engineering strain, $\varepsilon_{\max}$） | 同上 | **無因次**（$\text{m}/\text{m}$）；以小數輸入，對應百分比（預設 `0.05` = `+5%`） | 同樣為**應變（Strain）**上限。在 `Cloth` 試算的收斂判定（`ClothParam::constraintSatisfied`）中，同時作為對稱區間 `(-Max Tension, +Max Tension)` 的門檻。 |
+| 47 | **`Model Unit`** | **空間長度單位／比例尺**（Length unit / spatial scale） | 1 模型座標單位 $\mapsto \{1, 10, 1000\}\text{ mm}$ | **長度 $L$**：`mm`（$10^{-3}\text{ m}$）、`cm`（$10^{-2}\text{ m}$）、`m`（SI 基本單位） | 決定 2D UV 座標與真實物理世界之間的尺度對應，直接控制 SVG 1:1 實體列印／雷切尺寸與毫米標註比例。 |
+| 28 | **`Boundary Tolerance`** | **裁片排版相對邊距比例**（換算為 2D 平面實體間距） | $\text{AbsDelta} = \sqrt{A} \times \text{param\_boundary}$<br>（$A$ 為全部裁片 2D 總面積） | 參數本身為**無因次比例**；換算後的 `AbsDelta` 為**長度 $L$**（與 `Model Unit` 同單位） | 排版時將每片 2D 包圍盒向外擴張 `AbsDelta`；實務上需預留足夠實體間距，以免 `Generate SVG` 外擴雙側各 `15 mm` 縫份後裁片彼此重疊。 |
+
+> **命名提醒（Strain vs. Stress）**：介面上的 `Check Stress`、`Max Compression`、`Max Tension` 雖借用了力學中的應力／拉壓術語，但原始碼全程僅計算幾何長度變化比例——即**無因次線應變（Engineering Strain, $\varepsilon = \Delta L / L$）**，並未建立力（$\text{N}$）或應力（$\text{Pa}$ / $\text{N}\cdot\text{m}^{-1}$）的本構換算。
+
+### 二、控制物理模型、材料特性與實體縫製條件的開關／模式（9 項）
+
+以下控制項本身為布林開關或模式選單（**控制項本身無單位**），但決定演算法採用的物理假設或內部約束的物理量：
+
+| # | 參數名稱 | 對應物理意義 | 內部涉及的物理量與單位 |
+|---:|---|---|---|
+| 34 | **`Check Stress`** | 是否在裁片合併時強制執行布料應變容限 | 線應變 $\varepsilon$（無因次）；違規程度以超標面積總和 $2A_{\text{violated}}$（面積 $L^2$）量測 |
+| 29 | **`UV Mode`** | 選擇展開所採用的材料變形本構模型：`Cloth`（梭織各向異性：經緯向抗伸、斜向可剪）、`Arap`（各向同性近似剛體彈性）、`Conformal`（純保角、允許面積伸縮） | `Cloth`：經緯線應變 $\varepsilon_u, \varepsilon_v$（無因次）；`Arap`：變形能密度 $\frac{1}{2}\big((\sigma_1-1)^2+(\sigma_2-1)^2\big)$（無因次）；`Conformal`：局部夾角不變（角度 $\text{rad}$ 畸變為 0） |
+| 30 | **`Dart Continuity`** | 真實車縫省道時的物理幾何相容性（省道兩邊等長且對稱，縫合後平整無皺） | 省道對應邊之 2D 位置／弧長誤差（**長度 $L$**，權重 `dart_sym_coeff` 無因次） |
+| 31 | **`Seams Continuity`** | 真實車縫相鄰裁片時的縫線長度與曲線互補一致性（避免多餘吃勢或對位錯位） | 縫線長度差 `Seam length error` 與反演對位誤差 `Reflectability error`（**長度 $L$**，終端機註記單位為 `m`，權重 `seam_coeff` 無因次） |
+| 19 | **`Field Mode`** | 決定縫線是否順應曲面的主曲率方向（及多姿勢褶皺方向） | **主曲率** $\kappa_1, \kappa_2$（量綱 $L^{-1}$，如 $\text{m}^{-1}$），內部正規化為無因次曲率各向異性 $\in [0, 1]$ |
+| 25 | **`Allow Darts`** | 允許在高雙曲率區域以局部切口（省道）釋放平面展開應變 | **高斯曲率** $K = \kappa_1 \kappa_2$（量綱 $L^{-2}$，如 $\text{m}^{-2}$），用以決定省道縮短優先序 |
+| 24 | **`Allow SelfGlue`** | 允許圓筒／錐面等可展曲面以單片布料包覆後自我縫合（如袖子、褲管） | 幾何可展性與閉合縫合條件（無單位） |
+| 40 | **`Check UV Inters`** | 確保實體布片在 2D 裁床平面上不發生自交重疊（實體可裁剪性） | 2D 輪廓非自交拓撲條件（無單位） |
+| 44 | **`Use Frames`** | 考量人體動態活動時的多組 3D 姿勢變形，聯合求解單一 2D 裁片 | 多姿勢 3D 座標（**長度 $L$**）與各姿勢下之經緯線應變（無因次） |
+
+### 三、視覺化與匯出動作涉及的物理量與固定物理尺寸（非可調參數）
+
+- **視覺化分析工具**：
+  - **`Color Distortion`（#9）**：依 `UV Mode` 顯示經緯向線應變 $\varepsilon$（無因次，對應 `[Max Compression, Max Tension]`）、ARAP 能量密度（無因次）或平均邊長相對畸變（無因次）。
+  - **`Field Anim Mode`（#6）**：`Field Anim Curv` 顯示正規化主曲率各向異性（源自 $\kappa_1, \kappa_2$，單位 $L^{-1}$）；`Field Anim Stretch/Compress` 顯示相對靜止態的 Jacobian 動態拉伸／壓縮比（$\lambda \ge 1$ 為 $\lambda - 1$、$\lambda < 1$ 為 $1 - 1/\lambda$，無因次）。
+  - **`Test Colorization`（#51）**：計算並依名次著色頂點高斯曲率 $K = \kappa_1 \kappa_2$（單位 $L^{-2}$）。
+- **SVG 實體匯出內建固定尺寸**（`Generate SVG` #48 / `Save Data` #49，定義於 `include/svg_exporter.h`，單位皆為 **`mm`**，無法由面板調整）：
+  - 縫份外擴寬度（`boundSize`）：**`15 mm`**
+  - 裁片與縫份輪廓線寬（`penwidth`）：**`2 mm`**
+  - 縫合對位編號字高（`fontsize`）：**`7 mm`**
+  - 縫合對位標記間距（`fontsize * 4`）：**`28 mm`**
+  - 畫布四周留白（`margin = max(30, boundSize + fontsize*3 + penwidth*2)`）：預設 **`40 mm`**（下限 `30 mm`）
+- **其餘控制項**：如顯示開關、攝影機自動旋轉（`Rotate` 每幀遞增 `0.4°` 僅為視角展示）、角點上限、T-Junction 拆分策略、採樣率、重網格加速與除錯匯出等，均屬 UI 呈現或幾何演算法控制，**不對應實際物理量**。
 
 ---
 
@@ -109,6 +156,7 @@
 ### 6. `Field Anim Mode`
 - **變數／型別**：`FAnimMode`（`FieldAnimMode`，Enum）
 - **預設值**：`Field Anim None`
+- **物理量與單位**：視覺化模式選擇（本身無單位）；`Field Anim Curv` 顯示正規化主曲率各向異性（無因次，源自主曲率 $\kappa_1, \kappa_2$，單位 $L^{-1}$），`Field Anim Stretch/Compress` 顯示相對靜止態的 Jacobian 動態拉伸／壓縮比（$\lambda \ge 1$ 為 $\lambda - 1$、$\lambda < 1$ 為 $1 - 1/\lambda$，無因次）。
 - **選項**：
   - `Field Anim None`：僅更新每影格頂點位置並維持目前基礎著色（裁片色或形變色）。
   - `Field Anim Curv`：每影格繪製主曲率方向場，並依曲率各向異性（`ColorByAnisotropy()`）做灰階著色（依第 90 百分位截斷）。
@@ -128,6 +176,7 @@
 ### 9. `Color Distortion`
 - **回呼／函式**：Button → `ColorByArapDist` → `DoColorByDistortion()`
 - **前提**：需先完成參數化（`parametrized == true`），否則直接返回。
+- **物理量與單位**：視覺化無因次變形指標——`Cloth` 顯示經／緯向最大絕對值之有號線應變 $\varepsilon$（無因次，常以 `%` 表示）、`Arap` 顯示 ARAP 能量密度 $\frac{1}{2}\big((\sigma_1 - 1)^2 + (\sigma_2 - 1)^2\big)$（無因次，$\ge 0$）、`Conformal` 顯示平均相對邊長畸變 `EdgeDist`（無因次，$\ge 0$）。
 - **運作說明**：依目前選擇的 `UV Mode` 計算每個三角面的形變量，再平均至頂點（per-vertex）並以藍–綠–紅漸層上色，同時在畫面底部顯示色條圖例：
   - `UV Mode == Cloth`：呼叫 `SetQasClothDistorsion()`，計算每個三角面的 `StretchU` 與 `StretchV`，取絕對值較大者保留正負號。
   - `UV Mode == Arap`：使用 `vcg::tri::Distortion::ARAPDist`。
@@ -190,6 +239,7 @@
 ### 19. `Field Mode`
 - **變數／型別**：`PFashion.FMode`（`FieldMode`，Enum）
 - **預設值**：`Curvature`
+- **物理量與單位**：模型選擇（本身無單位）；曲率相關模式依據 3D 曲面**主曲率 $\kappa_1, \kappa_2$（單位 $L^{-1}$，如 $\text{m}^{-1}$）**計算主方向與正規化各向異性（無因次 $\in [0, 1]$）。
 - **選項**：
   - `Curvature Only`：僅使用 `DirectionalFieldSmoother::InitByCurvature(mesh, 3)`（3-ring 鄰域）估算主曲率方向，**不進行方向場平滑**，並依曲率各向異性為模型上色。適合單純觀察原始曲率品質。
   - `Boundary Only`：設定 `alpha_curv = 0`、`curv_thr = 0`，完全忽略表面曲率，僅對齊服裝開孔邊界（領口、袖口、下擺）與硬約束後平滑插值十字場。適合曲面吵雜或曲率場雜訊嚴重時的備案。
@@ -224,12 +274,14 @@
 ### 24. `Allow SelfGlue`
 - **變數／型別**：`PFashion.allow_self_glue`（Bool）
 - **預設值**：`true`
+- **物理量與單位**：布林結構開關（無單位）；對應可展曲面（如圓柱、圓錐狀袖管與褲管）以單一實體布片捲繞並自我縫合的打版結構條件。
 - **運作說明**：允許單一裁片在 3D 空間中「自我縫合」（即 `AllowSelfGluedPatch`）。例如圓筒形的袖子或褲管，只要沿著內側剪開一條母線就能攤平為單一 2D 裁片（不需強制切成前後兩片）。
 - **調參建議**：開啟通常能大幅減少多餘的縱向接縫，更貼近真實成衣製版；若希望得到全對稱的獨立前後片，可嘗試關閉後比較結果。
 
 ### 25. `Allow Darts`
 - **變數／型別**：`PFashion.use_darts`（Bool）
 - **預設值**：`false`
+- **物理量與單位**：布林結構開關（無單位）；開啟後以頂點**高斯曲率 $K = \kappa_1 \kappa_2$（量綱 $L^{-2}$，如 $\text{m}^{-2}$）**決定省道優先序，透過局部切口釋放不可展雙曲面攤平時的布料應變。
 - **運作說明**：是否允許產生「省道」（Darts，即一端連到裁片邊界、另一端終止於裁片內部的局部切口，如西裝或洋裝上的收腰／胸省）。開啟後：
   - 追蹤流程會改用 `RecursiveProcessWithDarts` / `RecursiveProcessForTexturingWithDarts`。
   - 系統會用 `igl::principal_curvature`（4-ring）計算每個頂點的高斯曲率（`PV1 * PV2`）作為省道移除優先序，並逐步將可合併的縫線縮短為省道。
@@ -248,6 +300,7 @@
 ### 28. `Boundary Tolerance`
 - **變數／型別**：`PFashion.param_boundary`（Double）
 - **預設值**：`0.03`
+- **物理量與單位**：參數本身為**無因次相對比例**；經下方公式換算後得到的 `AbsDelta` 為 2D 排版外擴偏移**長度（量綱 $L$，與 `Model Unit` 相同，匯出 SVG 時換算為 `mm`）**，其中 $A$ 為全部裁片 2D 總面積（單位 $L^2$）。
 - **運作說明**：控制 2D 排版（`PatchManager::ArrangeUVPatches`）時各裁片之間的最小間距比例。實際間距公式為：
   $$\text{AbsDelta} = \sqrt{A} \times \text{param\_boundary}$$
   其中 $A$ 為所有裁片的總 2D 面積。
@@ -256,6 +309,7 @@
 ### 29. `UV Mode`
 - **變數／型別**：`PFashion.UVMode`（`ParamMode`，Enum）
 - **預設值**：`Cloth`
+- **物理量與單位**：材料變形本構模型選擇（本身無單位）。`Cloth` 模擬梭織布料經緯向近乎不可伸長、斜向可剪切的各向異性行為；`Arap` 採各向同性剛性變形能（無因次）；`Conformal` 保持局部夾角（角度畸變 `0 rad`）但允許面積伸縮。
 - **選項**：同時影響追蹤階段的應變品質測試（`MeshArapQuality`）與最終 2D 展開（`Parametrizer::Parametrize`）：
   - `Conformal`：保角映射（LSCM，保留局部角度但允許較大面積伸縮）。
   - `Arap`：As-Rigid-As-Possible 等距剛性展開（最終展開執行 `OptimizeUV_ARAP` 100 次迭代）。
@@ -265,11 +319,13 @@
 ### 30. `Dart Continuity`
 - **變數／型別**：`PFashion.continuity_darts`（Bool）
 - **預設值**：`true`
+- **物理量與單位**：布林開關（無單位）；對應省道實體縫合時的**兩側弧長相等與對稱性幾何約束**（2D 位置誤差量綱為長度 $L$；最佳化權重 `dart_sym_coeff` 為無因次係數）。
 - **運作說明**：**僅在 `UV Mode == Cloth` 且未啟用 `MULTI_FRAME` 的最終展開階段生效**。開啟時，系統會將省道頂點配對傳入 `finalParamMultiPatch()`，並以 `configs/final_config.json` 中的 `dart_sym_coeff`（預設 `100.0`）約束省道兩側切線對稱且等長，確保實體縫合時平整服貼。
 
 ### 31. `Seams Continuity`
 - **變數／型別**：`PFashion.continuity_seams`（Bool）
 - **預設值**：`true`
+- **物理量與單位**：布林開關（無單位）；對應相鄰裁片實體車縫時的**縫線長度一致與對位幾何約束**（`measureSeamScore()` 輸出的 `Seam length error` 與 `Reflectability error` 量綱皆為長度 $L$，終端機註記單位預設為 `m`；權重 `seam_coeff` 為無因次係數）。
 - **運作說明**：**僅在 `UV Mode == Cloth` 且未啟用 `MULTI_FRAME` 的最終展開階段生效**。開啟時，系統會將相鄰裁片共用的縫線頂點配對傳入 `finalParamMultiPatch()`，每次迭代透過 Procrustes 對齊計算目標位置，並以 `seam_coeff`（預設 `5.0`）約束兩片對應縫線的長度一致且曲線互補。
 
 ### 32. `Parametrize Deformed`
@@ -291,6 +347,7 @@
 ### 34. `Check Stress`
 - **變數／型別**：`PFashion.check_stress`（Bool）
 - **預設值**：`true`
+- **物理量與單位**：布林開關（無單位）；介面雖稱為 Stress，但實作實際檢查的是**無因次線應變 $\varepsilon$** 是否超出 `[Max Compression, Max Tension]`，並將超標三角面累積為**違規面積 $2A_{\text{violated}}$（`vcg::DoubleArea`，量綱 $L^2$）**。
 - **運作說明**：控制追蹤與縫線移除時是否啟用 `MeshArapQuality` 應變檢查函式（`PTr.check_quality_functor`）。
   - 開啟時：每合併一條縫線或縮短一段省道，都會試算該裁片的 2D 展開；若應變超出 `[Max Compression, Max Tension]` 或發生自交（`Cloth` 模式），會回傳違規面積（大於 0）以拒絕該次移除。
   - 關閉時：僅依拓撲與角點條件簡化裁片，完全忽略布料應變。
@@ -305,6 +362,10 @@
 ### 36. `Max Compression`
 - **變數／型別**：`PFashion.max_compression`（Double）
 - **預設值**：`-0.05`（即 `-5%`）
+- **物理量與單位**：**允許的最大壓縮線應變下限（Engineering linear strain, $\varepsilon_{\min}$），無因次（$\text{m}/\text{m}$）**，以小數表示（`-0.05` = `-5%`）。
+  - 在 `Cloth` 模式（`metrics.cpp`）中，每個三角面沿經緯向 $(U, V)$ 的應變定義為 $\varepsilon_u = \frac{L_{2\text{D},u}}{L_{3\text{D},u}} - 1$、$\varepsilon_v = \frac{L_{2\text{D},v}}{L_{3\text{D},v}} - 1$（負值表示 2D 展開長度短於 3D 曲面長度）。
+  - 在 `Conformal` / `Arap` 試算（`EdgeComprStretch`）中，為三邊平均 $1 - \frac{L_{2\text{D},\text{scaled}}}{L_{3\text{D}}}$（同樣為無因次線應變，但正負號定義與 `Cloth` 相反）。
+  - 注意：實質物理量為**應變（Strain）**而非應力（Stress，Pa），不含材料楊氏模數。
 - **運作說明**：允許的布料最大壓縮應變下限（應設為**負值**或 `0`）。
   - 在 `MeshArapQuality` 中：面或邊的應變 `< Max Compression` 會被計入超標面積。
   - 在 `Color Distortion` 中：對應色條的藍色端點（`<= Max Compression` 塗純藍）。
@@ -313,6 +374,8 @@
 ### 37. `Max Tension`
 - **變數／型別**：`PFashion.max_tension`（Double）
 - **預設值**：`0.05`（即 `+5%`）
+- **物理量與單位**：**允許的最大拉伸線應變上限（Engineering linear strain, $\varepsilon_{\max}$），無因次（$\text{m}/\text{m}$）**，以小數表示（`0.05` = `+5%`），定義與 `Max Compression` 相同（正值表示 2D 展開長度長於 3D 曲面長度）。
+  - 在 `Cloth` 試算中，`ClothParam::constraintSatisfied()` 會先以對稱區間 `(-Max Tension, +Max Tension)` 判斷是否直接達標；僅在未達標時才分別比對 `Max Compression` 與 `Max Tension` 計算違規面積。
 - **運作說明**：允許的布料最大拉伸應變上限（應設為**正值**或 `0`）。
   - 在 `Cloth` 品質測試中：同時作為 `ClothParam(V, F, error)` 的目標容許誤差上限。
   - 在 `MeshArapQuality` 中：面或邊的應變 `> Max Tension` 會被計入超標面積。
@@ -337,6 +400,7 @@
 ### 40. `Check UV Inters`
 - **變數／型別**：`PFashion.CheckUVIntersection`（Bool）
 - **預設值**：`true`
+- **物理量與單位**：布林可行性開關（無單位）；對應實體裁片平鋪於 2D 裁布平面時不可自我重疊（non-self-overlapping）的物理製造約束。
 - **運作說明**：主要用於 `Allow Darts` 模式下的 `RemoveDarts()` 階段：每次把縫線拆段並移除後，額外萃取周圍子網格並執行 `PatchManager::SelfOverlapUV(SubMesh)` 檢查是否產生 2D UV 自交重疊；若自交則將該段縫線復原回滾，並印出 `RESTORED FOR SELF INTERSECTION`。
 
 ### 41. `Smooth Before Remove`
@@ -358,6 +422,7 @@
 ### 44. `Use Frames` *(條件編譯：`#ifdef MULTI_FRAME`)*
 - **變數／型別**：`PFashion.useFrames`（Bool）
 - **預設值**：`false`
+- **物理量與單位**：布林開關（無單位）；啟用後將多組離散姿勢影格（無時間單位 `s`，各影格頂點座標單位為長度 $L$）的動態幾何變形納入同一次布料展開求解。
 - **顯示條件**：預設 `CMakeLists.txt` 與 `Parafashion.pro` **未定義 `MULTI_FRAME`**，因此編譯出來的執行檔面板中通常**看不到此選項**。
 - **運作說明**：若自行以 `-DMULTI_FRAME` 重新編譯，開啟此項會在 `Batch Process` 中從載入的動畫影格取樣多組姿勢，並呼叫 `multiplePosesParam()` 進行多姿勢聯合展開（考量穿著活動時的動態伸展）。
 
@@ -383,6 +448,7 @@
 ### 47. `Model Unit` *(本分支 `feat/unit-handling` 新增)*
 - **變數／型別**：`modelUnit`（`parafashion::ModelUnit`，Enum）
 - **預設值**：`m`
+- **物理量與單位**：**空間長度單位（Length unit，$L$）**，對應 SI 長度 `mm`（$10^{-3}\text{ m}$）、`cm`（$10^{-2}\text{ m}$）與 `m`（基本單位），用以定義輸入 3D 網格座標到實體毫米（`mm`）的尺度轉換倍率（`mm / model unit`）。
 - **選項**：
 
   | 選項 | 轉成 SVG 毫米倍率 | 適用情境 |
@@ -399,7 +465,7 @@
 - **回呼／函式**：Button → `GenerateSVG` → `DoGenerateSVG()`
 - **輸出檔案**（以去除副檔名的原檔路徑 `<stem>` 為前綴）：
   - `<stem>_patch.txt`：第 1 行為總面數，後續每行紀錄該面的裁片編號（`face.Q()`）。
-  - `<stem>_patch.svg`：向量版型檔，包含原始裁片輪廓（線寬 `2 mm`）、外擴縫份輪廓（`boundSize = 15 mm`）、對應邊的縫合對位標記（`X` 與編號，字高 `7 mm`），並自動計算涵蓋所有輪廓與文字的留白畫布（`margin >= 30 mm`）。
+  - `<stem>_patch.svg`：向量版型檔，內建固定物理輸出尺寸（單位皆為 **`mm`**）：原始裁片輪廓線寬 `2 mm`、外擴縫份輪廓 `boundSize = 15 mm`、縫合對位標記（`X` 與編號，字高 `7 mm`、沿縫線間距 `28 mm`），並自動計算涵蓋所有輪廓與文字的留白畫布（預設 `40 mm`，下限 `30 mm`）。
   - `<stem>_patch.png`：從 SVG 渲染至最大 `4000 × 4000 px` 等比例縮放的白底預覽圖，並同步載入成為 3D 視窗右下角的版面預覽貼圖（當 `Draw 3D Mesh` 與 `Draw UV Mesh` 皆開啟時顯示）。
 
 ### 49. `Save Data`
@@ -418,6 +484,7 @@
 
 ### 51. `Test Colorization`
 - **回呼／函式**：Button → `TestCol` → `PFashion.ColorByConvexity()`
+- **物理量與單位**：計算各頂點**高斯曲率 $K = \kappa_1 \kappa_2$（量綱 $L^{-2}$，如 $\text{m}^{-2}$）**，但著色採排序名次（無因次序數）映射。
 - **運作說明**：開發測試用功能。以 4-ring `igl::principal_curvature` 計算 `half_def_mesh` 各頂點的高斯曲率（`PV1 * PV2`），依排序名次映射顏色並直接匯出 `TestCol.ply` 至目前工作目錄（**不會更新視窗內的畫面顯示**）。
 
 ---
