@@ -8,7 +8,6 @@
 #include <iomanip>
 #include <iostream>
 #include <limits>
-#include <set>
 #include <sstream>
 #include <string>
 #include <vector>
@@ -19,6 +18,20 @@ struct Vec3 {
     double x;
     double y;
     double z;
+};
+
+struct Point2D {
+    double x;
+    double y;
+};
+
+struct SvgPolygon {
+    std::vector<Point2D> pts;
+    double minX = 0.0;
+    double minY = 0.0;
+    double maxX = 0.0;
+    double maxY = 0.0;
+    double area = 0.0;
 };
 
 struct ObjStats {
@@ -39,7 +52,10 @@ struct SvgMetrics {
     double vbW = 0.0;
     double vbH = 0.0;
     std::size_t totalPaths = 0;
-    double innerAreaViewBox = 0.0;
+    std::size_t flattenedPatchPaths = 0;
+    std::size_t seamAllowancePaths = 0;
+    std::size_t holePaths = 0;
+    double flattenAreaViewBox = 0.0;
     bool clipped = false;
 };
 
@@ -69,8 +85,7 @@ bool parseUnitArg(const std::string &str, parafashion::ModelUnit &unitOut)
 void printUsage(const char *prog)
 {
     std::cerr << "Usage: " << prog
-              << " [<input.obj> <output_patch.svg> <output_patch.txt> [m|cm|mm]]"
-              << std::endl;
+              << " [<input.obj> <output.svg> [m|cm|mm]]" << std::endl;
 }
 
 void printMissingFilesPrompt(const std::vector<std::string> &missingFiles,
@@ -214,41 +229,6 @@ bool computeObjSurfaceArea3D(const std::string &objPath, ObjStats &stats)
     return true;
 }
 
-bool countUniquePatches(const std::string &patchTxtPath,
-                        std::size_t &faceCountOut,
-                        std::size_t &numPatchesOut)
-{
-    std::ifstream in(patchTxtPath.c_str());
-    if (!in.is_open()) {
-        std::cerr << "[FAIL] Could not open patch txt file: " << patchTxtPath
-                  << std::endl;
-        return false;
-    }
-
-    std::size_t faceCount = 0;
-    if (!(in >> faceCount) || faceCount == 0) {
-        std::cerr << "[FAIL] Invalid face count in patch txt: " << patchTxtPath
-                  << std::endl;
-        return false;
-    }
-
-    std::set<int> uniqueIds;
-    int patchId = 0;
-    while (in >> patchId) {
-        uniqueIds.insert(patchId);
-    }
-
-    if (uniqueIds.empty()) {
-        std::cerr << "[FAIL] No patch IDs found in patch txt: " << patchTxtPath
-                  << std::endl;
-        return false;
-    }
-
-    faceCountOut = faceCount;
-    numPatchesOut = uniqueIds.size();
-    return true;
-}
-
 bool findSvgAttribute(const std::string &tag,
                       const std::string &attrName,
                       std::string &valueOut)
@@ -304,9 +284,50 @@ void extractNumbers(const std::string &d, std::vector<double> &numsOut)
     }
 }
 
-bool parseSvgMetrics(const std::string &svgPath,
-                     std::size_t numInnerPatches,
-                     SvgMetrics &metrics)
+bool pointInPolygon(double px, double py, const std::vector<Point2D> &poly)
+{
+    bool inside = false;
+    const std::size_t n = poly.size();
+    for (std::size_t i = 0, j = n - 1; i < n; j = i++) {
+        const double xi = poly[i].x;
+        const double yi = poly[i].y;
+        const double xj = poly[j].x;
+        const double yj = poly[j].y;
+        const bool straddles = (yi > py) != (yj > py);
+        if (straddles) {
+            const double intersectX =
+                (xj - xi) * (py - yi) / (yj - yi) + xi;
+            if (px < intersectX) {
+                inside = !inside;
+            }
+        }
+    }
+    return inside;
+}
+
+bool isPolygonContainedIn(const SvgPolygon &inner, const SvgPolygon &outer)
+{
+    if (outer.area <= inner.area)
+        return false;
+
+    const double eps = 1e-6;
+    if (inner.minX < outer.minX - eps || inner.maxX > outer.maxX + eps ||
+        inner.minY < outer.minY - eps || inner.maxY > outer.maxY + eps) {
+        return false;
+    }
+
+    const std::size_t sampleCount = std::min<std::size_t>(inner.pts.size(), 5);
+    std::size_t insideCount = 0;
+    for (std::size_t k = 0; k < sampleCount; ++k) {
+        const std::size_t idx = (k * inner.pts.size()) / sampleCount;
+        if (pointInPolygon(inner.pts[idx].x, inner.pts[idx].y, outer.pts)) {
+            ++insideCount;
+        }
+    }
+    return insideCount * 2 > sampleCount;
+}
+
+bool parseSvgMetrics(const std::string &svgPath, SvgMetrics &metrics)
 {
     std::ifstream in(svgPath.c_str(), std::ios::binary);
     if (!in.is_open()) {
@@ -356,9 +377,9 @@ bool parseSvgMetrics(const std::string &svgPath,
     }
 
     const double eps = 1e-3;
-    std::size_t pathIdx = 0;
     std::size_t searchPos = svgEnd + 1;
     std::vector<double> nums;
+    std::vector<SvgPolygon> polys;
 
     while ((searchPos = content.find("<path", searchPos)) != std::string::npos) {
         const std::size_t tagEnd = content.find('>', searchPos);
@@ -377,6 +398,13 @@ bool parseSvgMetrics(const std::string &svgPath,
             continue;
 
         const std::size_t numPts = nums.size() / 2;
+        SvgPolygon poly;
+        poly.pts.reserve(numPts);
+        poly.minX = std::numeric_limits<double>::max();
+        poly.minY = std::numeric_limits<double>::max();
+        poly.maxX = -std::numeric_limits<double>::max();
+        poly.maxY = -std::numeric_limits<double>::max();
+
         double sum = 0.0;
         for (std::size_t i = 0; i < numPts; ++i) {
             const double x = nums[2 * i];
@@ -385,26 +413,80 @@ bool parseSvgMetrics(const std::string &svgPath,
                 y < metrics.vbY - eps || y > metrics.vbY + metrics.vbH + eps) {
                 metrics.clipped = true;
             }
+            poly.minX = std::min(poly.minX, x);
+            poly.minY = std::min(poly.minY, y);
+            poly.maxX = std::max(poly.maxX, x);
+            poly.maxY = std::max(poly.maxY, y);
+
+            Point2D pt;
+            pt.x = x;
+            pt.y = y;
+            poly.pts.push_back(pt);
+
             const std::size_t next = (i + 1) % numPts;
             sum += x * nums[2 * next + 1] - nums[2 * next] * y;
         }
-
-        if (pathIdx < numInnerPatches) {
-            metrics.innerAreaViewBox += 0.5 * std::fabs(sum);
-        }
-        ++pathIdx;
+        poly.area = 0.5 * std::fabs(sum);
+        polys.push_back(poly);
     }
 
-    metrics.totalPaths = pathIdx;
-    if (metrics.totalPaths < numInnerPatches) {
-        std::cerr << "[FAIL] SVG has only " << metrics.totalPaths
-                  << " paths, expected at least " << numInnerPatches
-                  << " inner patch outlines." << std::endl;
+    metrics.totalPaths = polys.size();
+    if (polys.empty()) {
+        std::cerr << "[FAIL] SVG contains no valid closed <path> polygons: "
+                  << svgPath << std::endl;
         return false;
     }
-    if (metrics.innerAreaViewBox <= 0.0) {
-        std::cerr << "[FAIL] Computed inner SVG patch area is non-positive."
-                  << std::endl;
+
+    std::vector<std::size_t> depths(polys.size(), 0);
+    std::size_t maxDepth = 0;
+    for (std::size_t i = 0; i < polys.size(); ++i) {
+        std::size_t depth = 0;
+        for (std::size_t j = 0; j < polys.size(); ++j) {
+            if (i == j)
+                continue;
+            if (isPolygonContainedIn(polys[i], polys[j])) {
+                ++depth;
+            }
+        }
+        depths[i] = depth;
+        if (depth > maxDepth)
+            maxDepth = depth;
+    }
+
+    metrics.flattenAreaViewBox = 0.0;
+    metrics.flattenedPatchPaths = 0;
+    metrics.seamAllowancePaths = 0;
+    metrics.holePaths = 0;
+
+    if (maxDepth >= 1) {
+        // Seam-allowance offset contours wrap the flattened patch outlines.
+        for (std::size_t i = 0; i < polys.size(); ++i) {
+            if (depths[i] == 0) {
+                ++metrics.seamAllowancePaths;
+            } else if ((depths[i] % 2) == 1) {
+                metrics.flattenAreaViewBox += polys[i].area;
+                ++metrics.flattenedPatchPaths;
+            } else {
+                metrics.flattenAreaViewBox -= polys[i].area;
+                ++metrics.holePaths;
+            }
+        }
+    } else {
+        // No seam-allowance contours present; every polygon is a flattened patch.
+        for (std::size_t i = 0; i < polys.size(); ++i) {
+            metrics.flattenAreaViewBox += polys[i].area;
+            ++metrics.flattenedPatchPaths;
+        }
+    }
+
+    if (metrics.flattenedPatchPaths == 0) {
+        std::cerr << "[FAIL] Could not identify any flattened patch outlines in "
+                  << svgPath << std::endl;
+        return false;
+    }
+    if (metrics.flattenAreaViewBox <= 0.0) {
+        std::cerr << "[FAIL] Computed SVG flatten area is non-positive: "
+                  << metrics.flattenAreaViewBox << std::endl;
         return false;
     }
 
@@ -417,17 +499,15 @@ int main(int argc, char *argv[])
 {
     std::string inputObjPath = "data/wet/wet.obj";
     std::string outputSvgPath = "data/wet/wet_patch.svg";
-    std::string outputPatchTxtPath = "data/wet/wet_patch.txt";
     parafashion::ModelUnit unit = parafashion::UnitM;
 
     if (argc == 1) {
         // Use defaults above.
-    } else if (argc == 4 || argc == 5) {
+    } else if (argc == 3 || argc == 4) {
         inputObjPath = argv[1];
         outputSvgPath = argv[2];
-        outputPatchTxtPath = argv[3];
-        if (argc == 5 && !parseUnitArg(argv[4], unit)) {
-            std::cerr << "[FAIL] Invalid unit '" << argv[4]
+        if (argc == 4 && !parseUnitArg(argv[3], unit)) {
+            std::cerr << "[FAIL] Invalid unit '" << argv[3]
                       << "' (expected m, cm, or mm)." << std::endl;
             printUsage(argv[0]);
             return 1;
@@ -442,8 +522,6 @@ int main(int argc, char *argv[])
         missingFiles.push_back(inputObjPath);
     if (!fileExistsReadable(outputSvgPath))
         missingFiles.push_back(outputSvgPath);
-    if (!fileExistsReadable(outputPatchTxtPath))
-        missingFiles.push_back(outputPatchTxtPath);
 
     if (!missingFiles.empty()) {
         printMissingFilesPrompt(missingFiles, inputObjPath, unit);
@@ -454,57 +532,65 @@ int main(int argc, char *argv[])
     if (!computeObjSurfaceArea3D(inputObjPath, objStats))
         return 1;
 
-    std::size_t patchTxtFaces = 0;
-    std::size_t numPatches = 0;
-    if (!countUniquePatches(outputPatchTxtPath, patchTxtFaces, numPatches))
+    SvgMetrics svg;
+    if (!parseSvgMetrics(outputSvgPath, svg))
         return 1;
 
-    SvgMetrics svg;
-    if (!parseSvgMetrics(outputSvgPath, numPatches, svg))
-        return 1;
+    const double kAreaTolerance = 0.05;
+    const double kMmPerUnitTolerance = 0.005;
 
     const double scale =
         static_cast<double>(parafashion::unitToMillimetersScale(unit));
     const double expectedAreaMm2 = objStats.surfaceArea3D * scale * scale;
-    const double viewBoxLinearRatio =
-        std::sqrt(svg.innerAreaViewBox / expectedAreaMm2);
-
     const double mmPerUnitX = svg.widthMm / svg.vbW;
     const double mmPerUnitY = svg.heightMm / svg.vbH;
-    const double physicalAreaMm2 =
-        svg.innerAreaViewBox * mmPerUnitX * mmPerUnitY;
-    const double physicalLinearRatio =
-        std::sqrt(physicalAreaMm2 / expectedAreaMm2);
+    const double svgFlattenAreaMm2 =
+        svg.flattenAreaViewBox * mmPerUnitX * mmPerUnitY;
+    const double viewBoxAreaRatio = svg.flattenAreaViewBox / expectedAreaMm2;
+    const double physicalAreaRatio = svgFlattenAreaMm2 / expectedAreaMm2;
+    const double viewBoxAreaDiffPct = (viewBoxAreaRatio - 1.0) * 100.0;
+    const double physicalAreaDiffPct = (physicalAreaRatio - 1.0) * 100.0;
 
     std::cout << std::fixed << std::setprecision(4);
-    std::cout << "=== Input vs Output Scale Check ===\n"
-              << "Input OBJ       : " << inputObjPath
+    std::cout << "=== Input 3D Mesh Area vs SVG Flatten Area Check ===\n"
+              << "Input OBJ                : " << inputObjPath
               << " (verts=" << objStats.verts << ", tris=" << objStats.tris
               << ")\n"
-              << "Input bbox      : (" << objStats.dimX << ", " << objStats.dimY
-              << ", " << objStats.dimZ << "), diag=" << objStats.diag << "\n"
-              << "Input 3D area   : " << objStats.surfaceArea3D
-              << " model_units^2\n"
-              << "Model Unit      : " << parafashion::modelUnitLabel(unit)
-              << " (scale=" << scale << " mm/unit)\n"
-              << "Expected area   : " << expectedAreaMm2 << " mm^2\n"
-              << "Patch txt       : " << outputPatchTxtPath
-              << " (faces=" << patchTxtFaces << ", patches=" << numPatches
-              << ")\n"
-              << "Output SVG      : " << outputSvgPath
-              << " (paths=" << svg.totalPaths << ")\n"
-              << "SVG width/height: " << svg.widthMm << "mm x " << svg.heightMm
-              << "mm\n"
-              << "SVG viewBox     : " << svg.vbX << " " << svg.vbY << " "
-              << svg.vbW << " " << svg.vbH << "\n"
-              << "Inner 2D area   : " << svg.innerAreaViewBox
+              << "Input bbox               : (" << objStats.dimX << ", "
+              << objStats.dimY << ", " << objStats.dimZ
+              << "), diag=" << objStats.diag << "\n"
+              << "Model Unit               : "
+              << parafashion::modelUnitLabel(unit) << " (scale=" << scale
+              << " mm/unit)\n"
+              << "Input total mesh area (3D): " << objStats.surfaceArea3D << " "
+              << parafashion::modelUnitLabel(unit) << "^2 ("
+              << expectedAreaMm2 << " mm^2)\n"
+              << "Output SVG               : " << outputSvgPath
+              << " (total paths=" << svg.totalPaths
+              << ", flattened patches=" << svg.flattenedPatchPaths
+              << ", seam-allowance=" << svg.seamAllowancePaths;
+    if (svg.holePaths > 0) {
+        std::cout << ", holes=" << svg.holePaths;
+    }
+    std::cout << ")\n"
+              << "SVG width/height         : " << svg.widthMm << "mm x "
+              << svg.heightMm << "mm\n"
+              << "SVG viewBox              : " << svg.vbX << " " << svg.vbY
+              << " " << svg.vbW << " " << svg.vbH << "\n"
+              << "SVG flatten area (viewBox): " << svg.flattenAreaViewBox
               << " viewBox_units^2\n"
-              << "viewBox ratio   : " << viewBoxLinearRatio
-              << " (expected 1.0 +/- 0.05)\n"
-              << "mm/unit (X, Y)  : (" << mmPerUnitX << ", " << mmPerUnitY
-              << ") (expected 1.0 +/- 0.005)\n"
-              << "Physical ratio  : " << physicalLinearRatio
-              << " (expected 1.0 +/- 0.05)\n";
+              << "SVG flatten area (physical): " << svgFlattenAreaMm2
+              << " mm^2\n"
+              << "ViewBox area ratio       : " << viewBoxAreaRatio << " ("
+              << std::showpos << std::setprecision(2) << viewBoxAreaDiffPct
+              << "%" << std::noshowpos << std::setprecision(4)
+              << ", expected 1.0 +/- 0.05)\n"
+              << "SVG root scale (mm/unit) : (" << mmPerUnitX << ", "
+              << mmPerUnitY << ") (expected 1.0 +/- 0.005)\n"
+              << "Physical area ratio      : " << physicalAreaRatio << " ("
+              << std::showpos << std::setprecision(2) << physicalAreaDiffPct
+              << "%" << std::noshowpos << std::setprecision(4)
+              << ", expected 1.0 +/- 0.05)\n";
 
     int failures = 0;
 
@@ -514,17 +600,22 @@ int main(int argc, char *argv[])
         ++failures;
     }
 
-    if (viewBoxLinearRatio < 0.95 || viewBoxLinearRatio > 1.05) {
-        std::cerr << "[FAIL] viewBox linear scale ratio " << viewBoxLinearRatio
-                  << " is outside [0.95, 1.05]. Check that 'Model Unit' ("
+    if (std::fabs(viewBoxAreaRatio - 1.0) > kAreaTolerance) {
+        std::cerr << std::fixed << std::setprecision(4)
+                  << "[FAIL] SVG viewBox flatten area ("
+                  << svg.flattenAreaViewBox
+                  << " viewBox_units^2) does not match expected input mesh area ("
+                  << expectedAreaMm2 << " mm^2), ratio=" << viewBoxAreaRatio
+                  << " (expected 1.0 +/- 0.05). Check that 'Model Unit' ("
                   << parafashion::modelUnitLabel(unit)
                   << ") matches the input model." << std::endl;
         ++failures;
     }
 
-    if (mmPerUnitX < 0.995 || mmPerUnitX > 1.005 || mmPerUnitY < 0.995 ||
-        mmPerUnitY > 1.005) {
-        std::cerr << "[FAIL] SVG root width/height does not match viewBox in "
+    if (std::fabs(mmPerUnitX - 1.0) > kMmPerUnitTolerance ||
+        std::fabs(mmPerUnitY - 1.0) > kMmPerUnitTolerance) {
+        std::cerr << std::fixed << std::setprecision(4)
+                  << "[FAIL] SVG root width/height does not match viewBox in "
                      "1:1 mm (mm/unit X="
                   << mmPerUnitX << ", Y=" << mmPerUnitY
                   << "). This SVG may have been exported before the 1:1 mm "
@@ -533,10 +624,12 @@ int main(int argc, char *argv[])
         ++failures;
     }
 
-    if (physicalLinearRatio < 0.95 || physicalLinearRatio > 1.05) {
-        std::cerr << "[FAIL] Physical printed linear scale ratio "
-                  << physicalLinearRatio << " is outside [0.95, 1.05]."
-                  << std::endl;
+    if (std::fabs(physicalAreaRatio - 1.0) > kAreaTolerance) {
+        std::cerr << std::fixed << std::setprecision(4)
+                  << "[FAIL] Physical SVG flatten area (" << svgFlattenAreaMm2
+                  << " mm^2) does not match expected input mesh area ("
+                  << expectedAreaMm2 << " mm^2), ratio=" << physicalAreaRatio
+                  << " (expected 1.0 +/- 0.05)." << std::endl;
         ++failures;
     }
 
@@ -545,7 +638,8 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    std::cout << "[PASS] Input 3D and output SVG scales match 1:1."
-              << std::endl;
+    std::cout
+        << "[PASS] Input total 3D mesh area and resulting SVG flatten area match 1:1."
+        << std::endl;
     return 0;
 }
