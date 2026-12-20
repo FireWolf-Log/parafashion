@@ -40,7 +40,8 @@
 
 #include <GL/glew.h>
 #include <QMouseEvent>
-#include <chrono>
+#include <param/rate_limiter.h>
+#include <param/stage_logger.h>
 
 #include <math.h>
 #include <tracing/GL_mesh_drawing.h>
@@ -1293,14 +1294,19 @@ void MyGLWidget::paintGL ()
 
     GLenum glErr = glGetError();
     if (glErr != GL_NO_ERROR) {
-        static GLenum lastGlErr = GL_NO_ERROR;
-        static auto lastPrintTime = std::chrono::steady_clock::time_point{};
-        static int suppressedCount = 0;
+        static parafashion_log::RateLimiter glErrorLimiter;
 
-        auto now = std::chrono::steady_clock::now();
-        auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - lastPrintTime).count();
+        parafashion_log::RateLimitConfig cfg;
+        cfg.interval_seconds =
+            parafashion_log::StageLogger::instance().rateLimitConfig().interval_seconds;
+        cfg.every_n = 0;
+        cfg.emit_first = true;
+        glErrorLimiter.setConfig(cfg);
 
-        if (glErr != lastGlErr || elapsed >= 5) {
+        const std::string key = std::to_string(static_cast<unsigned int>(glErr));
+        const parafashion_log::RateLimitDecision decision = glErrorLimiter.record(key);
+
+        if (decision.should_emit) {
             const char* errStr = "Unknown Error";
             switch(glErr) {
             case GL_INVALID_ENUM :
@@ -1326,17 +1332,11 @@ void MyGLWidget::paintGL ()
                 break;
             }
 
-            if (suppressedCount > 0 && glErr == lastGlErr) {
-                std::cout << errStr << " (repeated " << suppressedCount << " times)" << std::endl;
+            if (decision.suppressed_count > 0) {
+                std::cout << errStr << " (repeated " << decision.suppressed_count << " times)" << std::endl;
             } else {
                 std::cout << errStr << std::endl;
             }
-
-            lastGlErr = glErr;
-            lastPrintTime = now;
-            suppressedCount = 0;
-        } else {
-            suppressedCount++;
         }
     }
 

@@ -76,6 +76,8 @@ HEADERS += include/symmetrizer.h \
     include/myglwidget.h \
     include/parafashion.h \
     include/smooth_field_directional.h \
+    ./lib/garment-flattening/include/param/rate_limiter.h \
+    ./lib/garment-flattening/include/param/stage_logger.h \
     $$LIBIGLPATH/include/igl/principal_curvature.h \
     $$LIBIGLPATH/include/igl/copyleft/comiso/nrosy.h \
     $$VCGLIBPATH/wrap/qt/Outline2ToQImage.h \
@@ -94,6 +96,7 @@ SOURCES += \
     ./lib/garment-flattening/src/param/multi_patch_param.cpp \
     ./lib/garment-flattening/src/param/param_utils.cpp \
     ./lib/garment-flattening/src/param/self_intersect.cpp \
+    ./lib/garment-flattening/src/param/stage_logger.cpp \
 
 #AntTweakBar
 INCLUDEPATH += $$ANTTWEAKBARPATH/include
@@ -109,6 +112,11 @@ INCLUDEPATH += ./include/
 INCLUDEPATH += $$GLEWPATH/include
 INCLUDEPATH += $$DIRECTIONALPATH
 SOURCES += $$GLEWPATH/src/glew.c
+
+unix {
+    DEFINES += SPDLOG_COMPILED_LIB SPDLOG_FMT_EXTERNAL
+    LIBS += -lspdlog -lfmt
+}
 
 # Mac specific Config required to avoid to make application bundles
 macx{

@@ -12,6 +12,7 @@ option(IGL_STATIC_LIBRARY     "Use libIGL as static librarie" ON)
 find_package(OpenGL REQUIRED)
 find_package(GLUT REQUIRED)
 find_package(Qt5 COMPONENTS Widgets OpenGL Svg REQUIRED) # redundant with libigl ?
+find_package(spdlog REQUIRED)
 
 # glew
 add_definitions(-DGLEW_STATIC)
@@ -72,10 +73,12 @@ add_executable(param apps/param.cpp)
 target_link_libraries(param woven_param igl::opengl_glfw igl::core igl::opengl_glfw_imgui)
 
 enable_testing()
-add_executable(test_texture_loading tests/test_texture_loading.cpp)
-target_include_directories(test_texture_loading PRIVATE include)
-target_link_libraries(test_texture_loading Qt5::Core Qt5::Gui)
-add_test(NAME test_texture_loading COMMAND test_texture_loading WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_texture_loading.cpp")
+  add_executable(test_texture_loading tests/test_texture_loading.cpp)
+  target_include_directories(test_texture_loading PRIVATE include)
+  target_link_libraries(test_texture_loading Qt5::Core Qt5::Gui)
+  add_test(NAME test_texture_loading COMMAND test_texture_loading WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+endif()
 
 add_executable(test_unit_scale tests/test_unit_scale.cpp)
 target_include_directories(test_unit_scale PRIVATE include)
@@ -84,3 +87,10 @@ add_test(NAME test_unit_scale COMMAND test_unit_scale)
 add_executable(test_svg_scale_match tests/test_svg_scale_match.cpp)
 target_include_directories(test_svg_scale_match PRIVATE include)
 add_test(NAME test_svg_scale_match COMMAND test_svg_scale_match WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
+add_executable(test_stage_logger
+  tests/test_stage_logger.cpp
+  lib/garment-flattening/src/param/stage_logger.cpp)
+target_include_directories(test_stage_logger PRIVATE include lib/garment-flattening/include)
+target_link_libraries(test_stage_logger PRIVATE spdlog::spdlog)
+add_test(NAME test_stage_logger COMMAND test_stage_logger)

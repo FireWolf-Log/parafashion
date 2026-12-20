@@ -4,7 +4,9 @@
 #include <X11/Xlib.h>
 #include <dlfcn.h>
 #include <cstdio>
-#include <chrono>
+#include <string>
+#include <param/rate_limiter.h>
+#include <param/stage_logger.h>
 
 static bool s_enable_xerror_interception = false;
 static bool s_is_ignoring_errors = false;
@@ -12,31 +14,28 @@ static XErrorHandler s_real_prev_handler = nullptr;
 
 static int RateLimitedXErrorHandler(Display *display, XErrorEvent *err)
 {
-    static auto lastTime = std::chrono::steady_clock::time_point{};
-    static int suppressedCount = 0;
-    static int lastErrCode = 0;
-    static int lastReqCode = 0;
+    (void)display;
+    static parafashion_log::RateLimiter limiter;
 
-    auto now = std::chrono::steady_clock::now();
-    auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - lastTime).count();
+    parafashion_log::RateLimitConfig cfg;
+    cfg.interval_seconds =
+        parafashion_log::StageLogger::instance().rateLimitConfig().interval_seconds;
+    cfg.every_n = 0;
+    cfg.emit_first = true;
+    limiter.setConfig(cfg);
 
-    if (lastTime.time_since_epoch().count() == 0 ||
-        err->error_code != lastErrCode ||
-        err->request_code != lastReqCode ||
-        elapsed >= 5) {
-        if (suppressedCount > 0 && err->error_code == lastErrCode && err->request_code == lastReqCode) {
-            fprintf(stderr, "Ignoring Xlib error: error code %d request code %d (repeated %d times)\n",
-                    err->error_code, err->request_code, suppressedCount);
+    const std::string key =
+        "xlib:" + std::to_string(err->error_code) + ":" + std::to_string(err->request_code);
+    const parafashion_log::RateLimitDecision decision = limiter.record(key);
+
+    if (decision.should_emit) {
+        if (decision.suppressed_count > 0) {
+            fprintf(stderr, "Ignoring Xlib error: error code %d request code %d (repeated %zu times)\n",
+                    err->error_code, err->request_code, decision.suppressed_count);
         } else {
             fprintf(stderr, "Ignoring Xlib error: error code %d request code %d\n",
                     err->error_code, err->request_code);
         }
-        lastErrCode = err->error_code;
-        lastReqCode = err->request_code;
-        lastTime = now;
-        suppressedCount = 0;
-    } else {
-        suppressedCount++;
     }
     return 0;
 }

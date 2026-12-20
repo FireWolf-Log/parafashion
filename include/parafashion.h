@@ -8,6 +8,8 @@
 #include <tracing/mesh_type.h>
 #include "animation_manager.h"
 #include "vcg/complex/algorithms/parametrization/uv_utils.h"
+#include <param/stage_logger.h>
+#include <sstream>
 
 #include <vcg/complex/algorithms/isotropic_remeshing.h>
 #include <vcg/complex/algorithms/crease_cut.h>
@@ -382,7 +384,7 @@ public:
                 #ifdef PRINT_PARAFASHION_TIMING
                 steady_clock::time_point post_param = steady_clock::now();
                 int param_time = duration_cast<microseconds>(post_param - pre_param).count();
-                std::cout << "Param time : " << param_time << " [µs]" << std::endl;
+                parafashion_log::logFileOnly("Param time : " + std::to_string(param_time) + " [µs]");
                 #endif
                 //if ((!success)||(DoSelfInt)) return 1000;
                 ScalarType A=0;
@@ -422,7 +424,7 @@ public:
                 #ifdef PRINT_PARAFASHION_TIMING
                 steady_clock::time_point post_param = steady_clock::now();
                 int param_time = duration_cast<microseconds>(post_param - pre_param).count();
-                std::cout << "Param time : " << param_time << " [µs]" << std::endl;
+                parafashion_log::logFileOnly("Param time : " + std::to_string(param_time) + " [µs]");
                 #endif
                 vcg::tri::Distortion<TraceMesh,false>::SetQasDistorsion(m,vcg::tri::Distortion<TraceMesh,false>::EdgeComprStretch);
                 ScalarType A=0;
@@ -431,7 +433,11 @@ public:
                     if (m.face[i].Q()<MinQ())A+=vcg::DoubleArea(m.face[i]);
                     if (m.face[i].Q()>MaxQ())A+=vcg::DoubleArea(m.face[i]);
                 }
-                std::cout<<"Area:"<<A<<std::endl;
+                {
+                    std::ostringstream oss;
+                    oss << "Area:" << A;
+                    parafashion_log::logFileOnly(oss.str());
+                }
                 return A;
             }
 
@@ -442,7 +448,7 @@ public:
 #ifdef PRINT_PARAFASHION_TIMING
                 steady_clock::time_point post_param = steady_clock::now();
                 int param_time = duration_cast<microseconds>(post_param - pre_param).count();
-                std::cout << "Param time : " << param_time << " [µs]" << std::endl;
+                parafashion_log::logFileOnly("Param time : " + std::to_string(param_time) + " [µs]");
 #endif
                 vcg::tri::Distortion<TraceMesh,false>::SetQasDistorsion(m,vcg::tri::Distortion<TraceMesh,false>::EdgeComprStretch);
                 ScalarType A=0;
@@ -557,6 +563,7 @@ public:
     void TracePatch(bool SaveStep=true,
                     bool DebugMSG=false)
     {
+        parafashion_log::ScopedStage log_stage(parafashion_log::Stage::Tracing);
         if (SaveStep)
         {
             deformed_mesh.Clear();
@@ -885,6 +892,7 @@ public:
 
     void DoParametrize()
     {
+        parafashion_log::ScopedStage log_stage(parafashion_log::Stage::Parametrization);
 
         Parametrizer<TriMeshType>::Parametrize(deformed_mesh,UVMode,
                                                SubMeshes, MeshToMesh,
@@ -947,6 +955,7 @@ public:
 
     void RemoveOnSymmetryPathIfPossible()
     {
+        parafashion_log::ScopedStage log_stage(parafashion_log::Stage::Tracing);
         //select along boders, so it is kept as new border when merged
         //std::set<std::pair<CoordType,CoordType> > BorderE;
         for (size_t i=0;i<deformed_mesh.face.size();i++)

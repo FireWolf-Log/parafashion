@@ -12,6 +12,8 @@
 #include <param/multi_patch_param.h>
 #include <param/metrics.h>
 #include <param/multiple_poses_param.h>
+#include <param/stage_logger.h>
+#include <sstream>
 
 enum ParamMode{PMConformal,PMArap,PMCloth};
 
@@ -343,6 +345,7 @@ public:
 
     static void SetQasClothDistorsion(TriMeshType &mesh)
     {
+        parafashion_log::ScopedStage log_stage(parafashion_log::Stage::Parametrization);
         for (size_t i=0;i<mesh.face.size();i++)
         {
             Eigen::MatrixXd V_2d(3, 3);
@@ -366,8 +369,11 @@ public:
             measureStretchScore(V_2d,V_3d,F,stretch_u_vec,stretch_v_vec);
             ScalarType V0=stretch_u_vec(0);
             ScalarType V1=stretch_v_vec(0);
-            std::cout<<"V0"<<V0<<std::endl;
-            std::cout<<"V1"<<V1<<std::endl;
+            {
+                std::ostringstream oss;
+                oss << "V0" << V0 << "\nV1" << V1;
+                parafashion_log::logFileOnly(oss.str());
+            }
             if (fabs(V0)>fabs(V1))
                 mesh.face[i].Q()=V0;
             else
@@ -581,6 +587,7 @@ public:
                             bool continuity_darts,
                             ScalarType BorderPatch=0)
     {
+        parafashion_log::ScopedStage log_stage(parafashion_log::Stage::Parametrization);
         MergeAcrossBoundarySeams(mesh);
         //        std::vector<TriMeshType*> SubMeshes;
         std::vector<std::pair<int,int> > OriginalToSub;

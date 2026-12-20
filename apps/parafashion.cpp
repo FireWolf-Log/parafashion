@@ -7,6 +7,11 @@
 #include <QTextStream>
 #include <vcg/complex/algorithms/hole.h>
 #include <clocale>
+#include <cerrno>
+#include <cstdlib>
+#include <cstring>
+#include <vector>
+#include <param/stage_logger.h>
 #include "xerror_limiter.h"
 
 extern std::string pathDef,pathRef,pathFrames;
@@ -16,6 +21,113 @@ int main(int argc, char *argv[])
 {
     //Use "." as decimal separator
     std::setlocale(LC_NUMERIC, "en_US.UTF-8");
+
+    std::vector<const char *> positional;
+    parafashion_log::RateLimitConfig log_cfg =
+        parafashion_log::StageLogger::instance().rateLimitConfig();
+    bool has_log_dir = false;
+    std::string log_dir;
+    bool has_log_cfg = false;
+
+    for (int i = 1; i < argc; ++i)
+    {
+        const char *arg = argv[i];
+        if (std::strcmp(arg, "--log-dir") == 0 && i + 1 < argc)
+        {
+            log_dir = argv[++i];
+            has_log_dir = true;
+        }
+        else if (std::strncmp(arg, "--log-dir=", 10) == 0)
+        {
+            log_dir = arg + 10;
+            has_log_dir = true;
+        }
+        else if (std::strcmp(arg, "--log-interval") == 0 && i + 1 < argc)
+        {
+            char *endptr = nullptr;
+            errno = 0;
+            double val = std::strtod(argv[++i], &endptr);
+            if (errno == 0 && endptr != argv[i] && *endptr == '\0')
+            {
+                log_cfg.interval_seconds = val;
+                has_log_cfg = true;
+            }
+            else
+            {
+                fprintf(stderr, "Invalid --log-interval value: %s\n", argv[i]);
+                return 1;
+            }
+        }
+        else if (std::strncmp(arg, "--log-interval=", 15) == 0)
+        {
+            const char *val_str = arg + 15;
+            char *endptr = nullptr;
+            errno = 0;
+            double val = std::strtod(val_str, &endptr);
+            if (errno == 0 && endptr != val_str && *endptr == '\0')
+            {
+                log_cfg.interval_seconds = val;
+                has_log_cfg = true;
+            }
+            else
+            {
+                fprintf(stderr, "Invalid --log-interval value: %s\n", val_str);
+                return 1;
+            }
+        }
+        else if (std::strcmp(arg, "--log-every") == 0 && i + 1 < argc)
+        {
+            char *endptr = nullptr;
+            errno = 0;
+            unsigned long long val = std::strtoull(argv[++i], &endptr, 10);
+            if (errno == 0 && endptr != argv[i] && *endptr == '\0')
+            {
+                log_cfg.every_n = static_cast<std::size_t>(val);
+                has_log_cfg = true;
+            }
+            else
+            {
+                fprintf(stderr, "Invalid --log-every value: %s\n", argv[i]);
+                return 1;
+            }
+        }
+        else if (std::strncmp(arg, "--log-every=", 12) == 0)
+        {
+            const char *val_str = arg + 12;
+            char *endptr = nullptr;
+            errno = 0;
+            unsigned long long val = std::strtoull(val_str, &endptr, 10);
+            if (errno == 0 && endptr != val_str && *endptr == '\0')
+            {
+                log_cfg.every_n = static_cast<std::size_t>(val);
+                has_log_cfg = true;
+            }
+            else
+            {
+                fprintf(stderr, "Invalid --log-every value: %s\n", val_str);
+                return 1;
+            }
+        }
+        else
+        {
+            positional.push_back(arg);
+        }
+    }
+
+    if (has_log_dir)
+    {
+        parafashion_log::StageLogger::instance().setLogDir(log_dir);
+    }
+    if (has_log_cfg)
+    {
+        parafashion_log::StageLogger::instance().setRateLimitConfig(log_cfg);
+    }
+
+    if (positional.empty())
+    {
+        fprintf(stderr, "Usage: %s [--log-dir <dir>] [--log-interval <sec>] [--log-every <N>] <deformed_mesh> [ref_mesh] [frames]\n", argv[0]);
+        return 1;
+    }
 
     QApplication app(argc, argv);
     EnableXErrorLimiter();
@@ -36,17 +148,17 @@ int main(int argc, char *argv[])
         return 1;
     }
 
-    pathDef=std::string(argv[1]);
+    pathDef=std::string(positional[0]);
     std::cout <<"Loading Deformed Mesh "<< pathDef << std::endl;
 
-    if (argc>2)
-        pathRef=std::string(argv[2]);
+    if (positional.size()>1)
+        pathRef=std::string(positional[1]);
     else pathRef = pathDef;
     std::cout <<"Loading Reference Mesh "<< pathRef << std::endl;
 
-    if (argc>3)
+    if (positional.size()>2)
     {
-        pathFrames=std::string(argv[3]);
+        pathFrames=std::string(positional[2]);
         std::cout <<"Loading Frames "<< pathFrames << std::endl;
     }
 
