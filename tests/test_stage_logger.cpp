@@ -238,6 +238,91 @@ void testRateLimiter() {
     }
 }
 
+void testLogLevels() {
+    parafashion_log::LogLevel parsed = parafashion_log::LogLevel::Off;
+    checkTrue("parse trace", parafashion_log::parseLogLevel("trace", parsed) &&
+                                 parsed == parafashion_log::LogLevel::Trace);
+    checkTrue("parse DEBUG", parafashion_log::parseLogLevel("DEBUG", parsed) &&
+                                 parsed == parafashion_log::LogLevel::Debug);
+    checkTrue("parse info", parafashion_log::parseLogLevel("info", parsed) &&
+                                parsed == parafashion_log::LogLevel::Info);
+    checkTrue("parse warning", parafashion_log::parseLogLevel("warning", parsed) &&
+                                   parsed == parafashion_log::LogLevel::Warn);
+    checkTrue("parse WARN", parafashion_log::parseLogLevel("WARN", parsed) &&
+                                parsed == parafashion_log::LogLevel::Warn);
+    checkTrue("parse err", parafashion_log::parseLogLevel("err", parsed) &&
+                               parsed == parafashion_log::LogLevel::Error);
+    checkTrue("parse error", parafashion_log::parseLogLevel("error", parsed) &&
+                                 parsed == parafashion_log::LogLevel::Error);
+    checkTrue("parse off", parafashion_log::parseLogLevel("off", parsed) &&
+                               parsed == parafashion_log::LogLevel::Off);
+    checkTrue("parse invalid", !parafashion_log::parseLogLevel("verbose", parsed));
+
+    std::string temp_dir = makeTempDir();
+    checkTrue("mkdtemp levels succeeded", !temp_dir.empty());
+    if (temp_dir.empty()) {
+        return;
+    }
+
+    parafashion_log::StageLogger &logger = parafashion_log::StageLogger::instance();
+    logger.resetForTests();
+    checkTrue("default console level is Warn",
+              logger.consoleLevel() == parafashion_log::LogLevel::Warn);
+    checkTrue("default file level is Trace",
+              logger.fileLevel() == parafashion_log::LogLevel::Trace);
+
+    logger.setLogDir(temp_dir);
+    logger.setConsoleLevel(parafashion_log::LogLevel::Off);
+    logger.setFileLevel(parafashion_log::LogLevel::Info);
+
+    {
+        parafashion_log::ScopedStage s(parafashion_log::Stage::Field);
+        parafashion_log::logTrace("hidden trace line");
+        parafashion_log::logDebug("hidden debug line");
+        parafashion_log::logInfo("visible info line");
+        parafashion_log::logWarn("visible warn line");
+        parafashion_log::logError("visible error line");
+        parafashion_log::logFileOnly("file only line");
+    }
+
+    const std::string field_path = temp_dir + "/field.log";
+    const std::vector<std::string> lines = readAllLines(field_path);
+    checkTrue("file_level=Info suppresses trace",
+              !containsSubstring(lines, "hidden trace line"));
+    checkTrue("file_level=Info suppresses debug",
+              !containsSubstring(lines, "hidden debug line"));
+    checkTrue("file_level=Info keeps info",
+              containsSubstring(lines, "visible info line"));
+    checkTrue("file_level=Info keeps warn",
+              containsSubstring(lines, "visible warn line"));
+    checkTrue("file_level=Info keeps error",
+              containsSubstring(lines, "visible error line"));
+    checkTrue("file_level=Info keeps fileOnly",
+              containsSubstring(lines, "file only line"));
+
+    logger.resetForTests();
+    removeIfExists(field_path);
+    rmdir(temp_dir.c_str());
+
+    // Verify every registered RateLimitKey resolves to non-empty metadata.
+    const parafashion_log::RateLimitKey all_keys[] = {
+        parafashion_log::RateLimitKey::ClothSanitizingNan,
+        parafashion_log::RateLimitKey::BaryDecompFailed,
+        parafashion_log::RateLimitKey::BarySolveNumericalIssue,
+        parafashion_log::RateLimitKey::BarySolveNoConvergence,
+        parafashion_log::RateLimitKey::BarySolveInvalidInput,
+        parafashion_log::RateLimitKey::BarySolveFailed,
+    };
+    for (std::size_t i = 0; i < sizeof(all_keys) / sizeof(all_keys[0]); ++i) {
+        const parafashion_log::RateLimitEntry &entry =
+            parafashion_log::rateLimitEntry(all_keys[i]);
+        checkTrue("rateLimitEntry key_name non-empty",
+                  entry.key_name != nullptr && entry.key_name[0] != '\0');
+        checkTrue("rateLimitEntry message non-empty",
+                  entry.message != nullptr && entry.message[0] != '\0');
+    }
+}
+
 void testStageLogger() {
     std::string temp_dir = makeTempDir();
     checkTrue("mkdtemp succeeded", !temp_dir.empty());
@@ -248,12 +333,8 @@ void testStageLogger() {
     parafashion_log::StageLogger &logger = parafashion_log::StageLogger::instance();
     logger.resetForTests();
     logger.setLogDir(temp_dir + "/");
-
-    parafashion_log::RateLimitConfig cfg;
-    cfg.interval_seconds = 0.0;
-    cfg.every_n = 3;
-    cfg.emit_first = true;
-    logger.setRateLimitConfig(cfg);
+    logger.setConsoleLevel(parafashion_log::LogLevel::Warn);
+    logger.setFileLevel(parafashion_log::LogLevel::Trace);
 
     // Unused stages should not create files; tracing & parametrization should.
     {
@@ -261,10 +342,10 @@ void testStageLogger() {
         parafashion_log::logFileOnly("Param time : 1234 [us]");
         parafashion_log::logFileOnly("brace test {0} {name} {}");
         for (int i = 0; i < 5; ++i) {
-            parafashion_log::logRateLimited(
-                "test_err",
-                "ERROR sample " + std::to_string(i),
-                /*to_stderr=*/false);
+            parafashion_log::logTrace("ERROR sample " + std::to_string(i));
+        }
+        for (int i = 0; i < 5; ++i) {
+            parafashion_log::logRateLimited(parafashion_log::RateLimitKey::BaryDecompFailed);
         }
     }
 
@@ -306,6 +387,9 @@ void testStageLogger() {
         checkTrue("tracing.log contains raw rate-limited error",
                   containsSubstring(tracing_lines, "ERROR sample " + std::to_string(i)));
     }
+    checkEqSize("tracing.log contains all 5 fixed rate-limited messages",
+                countSubstring(tracing_lines, "ERROR: decomposition failed"),
+                5);
 
     const std::vector<std::string> param_lines = readAllLines(param_path);
     checkEqSize("re-entrant param Stage start count",
@@ -341,7 +425,9 @@ void testStageLogger() {
     {
         parafashion_log::ScopedStage s(parafashion_log::Stage::Export);
         parafashion_log::logFileOnly("should not crash");
-        parafashion_log::logRateLimited("unwritable_test", "should not throw", false);
+        parafashion_log::logTrace("should not throw trace");
+        parafashion_log::logError("should not throw error");
+        parafashion_log::logRateLimited(parafashion_log::RateLimitKey::BarySolveFailed);
     }
 
     logger.resetForTests();
@@ -358,6 +444,7 @@ void testStageLogger() {
 
 int main() {
     testRateLimiter();
+    testLogLevels();
     testStageLogger();
 
     if (g_failures > 0) {

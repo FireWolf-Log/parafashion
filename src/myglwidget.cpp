@@ -1333,9 +1333,11 @@ void MyGLWidget::paintGL ()
             }
 
             if (decision.suppressed_count > 0) {
-                std::cout << errStr << " (repeated " << decision.suppressed_count << " times)" << std::endl;
+                parafashion_log::logWarn(
+                    std::string(errStr) + " (repeated " +
+                    std::to_string(decision.suppressed_count) + " times)");
             } else {
-                std::cout << errStr << std::endl;
+                parafashion_log::logWarn(errStr);
             }
         }
     }
