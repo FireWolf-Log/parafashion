@@ -63,12 +63,12 @@ class SvgExporter
                 outline3Vec.resize(outline3Vec.size()+1);
                 vcg::face::Pos<FaceType> PosF(&mesh.face[i],j);
                 vcg::face::Pos<FaceType> PosInit=PosF;
-                parafashion_log::logFileOnly("Starting new polyline");
+                parafashion_log::logTrace("Starting new polyline");
                 do{
                     size_t IndexF=vcg::tri::Index(mesh,PosF.F());
                     size_t IndexE=PosF.E();
-                    parafashion_log::logFileOnly("IndexF" + std::to_string(IndexF));
-                    parafashion_log::logFileOnly("IndexE" + std::to_string(IndexE));
+                    parafashion_log::logTrace("IndexF" + std::to_string(IndexF));
+                    parafashion_log::logTrace("IndexE" + std::to_string(IndexE));
                     std::pair<size_t,size_t> Key(IndexF,IndexE);
                     assert(FaceEdge.count(Key)==0);
                     FaceEdge.insert(std::pair<size_t,size_t>(IndexF,IndexE));
@@ -76,7 +76,7 @@ class SvgExporter
                     UV.Import(PosF.F()->WT(PosF.E()).P()*scaleVal);
                     outline2Vec.back().push_back(UV);
                     outline3Vec.back().push_back(PosF.V()->P());
-                    parafashion_log::logFileOnly("Step");
+                    parafashion_log::logTrace("Step");
                     PosF.NextEdgeS();
                 }while (PosF!=PosInit);
             }

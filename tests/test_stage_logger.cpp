@@ -1,11 +1,13 @@
 #include "param/rate_limiter.h"
 #include "param/stage_logger.h"
+#include "xerror_limiter.h"
 
 #include <cctype>
 #include <chrono>
 #include <cstdio>
 #include <cstdlib>
 #include <cstring>
+#include <dirent.h>
 #include <fstream>
 #include <iostream>
 #include <sstream>
@@ -39,6 +41,55 @@ bool fileExists(const std::string &path) {
     return stat(path.c_str(), &st) == 0;
 }
 
+std::vector<std::string> listDirFiles(const std::string &dir) {
+    std::vector<std::string> names;
+    DIR *dp = opendir(dir.c_str());
+    if (!dp) {
+        return names;
+    }
+    struct dirent *ent = nullptr;
+    while ((ent = readdir(dp)) != nullptr) {
+        if (std::strcmp(ent->d_name, ".") == 0 || std::strcmp(ent->d_name, "..") == 0) {
+            continue;
+        }
+        names.push_back(std::string(ent->d_name));
+    }
+    closedir(dp);
+    return names;
+}
+
+std::string baseName(const std::string &path) {
+    const std::size_t pos = path.find_last_of('/');
+    if (pos == std::string::npos) {
+        return path;
+    }
+    return path.substr(pos + 1);
+}
+
+// Strict check for "<YYYYMMDD_HHMMSS>-<component>.log"
+bool hasSessionFilenameFormat(const std::string &path, const std::string &component) {
+    const std::string name = baseName(path);
+    const std::string suffix = "-" + component + ".log";
+    if (name.size() != 15 + suffix.size()) {
+        return false;
+    }
+    if (name.compare(15, suffix.size(), suffix) != 0) {
+        return false;
+    }
+    if (name[8] != '_') {
+        return false;
+    }
+    for (std::size_t i = 0; i < 15; ++i) {
+        if (i == 8) {
+            continue;
+        }
+        if (!std::isdigit(static_cast<unsigned char>(name[i]))) {
+            return false;
+        }
+    }
+    return true;
+}
+
 std::vector<std::string> readAllLines(const std::string &path) {
     std::vector<std::string> lines;
     std::ifstream in(path.c_str());
@@ -55,7 +106,7 @@ std::vector<std::string> readAllLines(const std::string &path) {
 // Strict format check for "[YYYY-MM-DD HH:MM:SS.mmm] "
 bool hasTimestampPrefix(const std::string &line) {
     // 01234567890123456789012345
-    // [YYYY-MM-DD HH:MM:SS.mmm] 
+    // [YYYY-MM-DD HH:MM:SS.mmm]
     if (line.size() < 26) {
         return false;
     }
@@ -92,10 +143,18 @@ std::size_t countSubstring(const std::vector<std::string> &lines, const std::str
     return count;
 }
 
-void removeIfExists(const std::string &path) {
-    if (fileExists(path)) {
-        std::remove(path.c_str());
+void removeDirContentsAndDir(const std::string &dir) {
+    const std::vector<std::string> files = listDirFiles(dir);
+    for (std::size_t i = 0; i < files.size(); ++i) {
+        const std::string full = dir + "/" + files[i];
+        struct stat st;
+        if (stat(full.c_str(), &st) == 0 && S_ISDIR(st.st_mode)) {
+            removeDirContentsAndDir(full);
+        } else {
+            std::remove(full.c_str());
+        }
     }
+    rmdir(dir.c_str());
 }
 
 std::string makeTempDir() {
@@ -107,9 +166,70 @@ std::string makeTempDir() {
     return std::string(created);
 }
 
+// Captures fd 2 (stderr) into a temporary file while fn() runs.
+template <typename Fn>
+std::vector<std::string> captureStderrLines(Fn &&fn) {
+    std::string cap_dir = makeTempDir();
+    if (cap_dir.empty()) {
+        return std::vector<std::string>();
+    }
+    const std::string cap_path = cap_dir + "/stderr.txt";
+
+    std::fflush(stderr);
+    int saved_fd = dup(STDERR_FILENO);
+    std::FILE *fp = std::fopen(cap_path.c_str(), "w");
+    if (saved_fd < 0 || !fp) {
+        if (saved_fd >= 0) {
+            close(saved_fd);
+        }
+        if (fp) {
+            std::fclose(fp);
+        }
+        removeDirContentsAndDir(cap_dir);
+        return std::vector<std::string>();
+    }
+
+    dup2(fileno(fp), STDERR_FILENO);
+    fn();
+    std::fflush(stderr);
+    dup2(saved_fd, STDERR_FILENO);
+    close(saved_fd);
+    std::fclose(fp);
+
+    std::vector<std::string> lines = readAllLines(cap_path);
+    removeDirContentsAndDir(cap_dir);
+    return lines;
+}
+
 void testRateLimiter() {
     using clock = std::chrono::steady_clock;
     const clock::time_point t0 = clock::now();
+
+    // 0. Formatting & timestamp/path helpers
+    {
+        checkTrue("formatRateLimitedMessage suppressed=0",
+                  parafashion_log::formatRateLimitedMessage("boom", 0, 1, false) == "boom");
+        checkTrue("formatRateLimitedMessage without total",
+                  parafashion_log::formatRateLimitedMessage("boom", 4, 5, false) ==
+                      "boom (repeated 4 times)");
+        checkTrue("formatRateLimitedMessage with total",
+                  parafashion_log::formatRateLimitedMessage("boom", 4, 5, true) ==
+                      "boom (repeated 4 times, total 5)");
+
+        const std::string session_ts = parafashion_log::formatSessionTimestamp();
+        checkEqSize("formatSessionTimestamp length", session_ts.size(), 15);
+        checkTrue("formatSessionTimestamp underscore", session_ts[8] == '_');
+
+        const std::string line_ts = "[" + parafashion_log::formatLineTimestamp() + "] ";
+        checkTrue("formatLineTimestamp matches pattern", hasTimestampPrefix(line_ts));
+
+        const std::string built_path =
+            parafashion_log::buildTimestampedLogFilePath("/tmp/logs/", "X11");
+        checkTrue("buildTimestampedLogFilePath dir prefix",
+                  built_path.find("/tmp/logs/") == 0);
+        checkTrue("buildTimestampedLogFilePath filename format",
+                  hasSessionFilenameFormat(built_path, "X11"));
+    }
 
     // 1. First emit + time trigger + count trigger (OR semantics)
     {
@@ -266,12 +386,33 @@ void testLogLevels() {
 
     parafashion_log::StageLogger &logger = parafashion_log::StageLogger::instance();
     logger.resetForTests();
-    checkTrue("default console level is Warn",
-              logger.consoleLevel() == parafashion_log::LogLevel::Warn);
+    checkTrue("default console level is Debug",
+              logger.consoleLevel() == parafashion_log::LogLevel::Debug);
     checkTrue("default file level is Trace",
               logger.fileLevel() == parafashion_log::LogLevel::Trace);
 
     logger.setLogDir(temp_dir);
+
+    // Verify console sink default (Debug) filters out Trace, keeps Debug+, and has timestamp prefix.
+    const std::vector<std::string> console_lines = captureStderrLines([&]() {
+        parafashion_log::ScopedStage s(parafashion_log::Stage::Runtime);
+        parafashion_log::logTrace("console filtered trace line");
+        parafashion_log::logDebug("console visible debug line");
+        parafashion_log::logInfo("console visible info line");
+    });
+    checkTrue("console default suppresses trace",
+              !containsSubstring(console_lines, "console filtered trace line"));
+    checkTrue("console default keeps debug",
+              containsSubstring(console_lines, "console visible debug line"));
+    checkTrue("console default keeps info",
+              containsSubstring(console_lines, "console visible info line"));
+    checkTrue("console emitted non-empty lines", console_lines.size() >= 2);
+    for (std::size_t i = 0; i < console_lines.size(); ++i) {
+        checkTrue("console sink line has timestamp prefix",
+                  hasTimestampPrefix(console_lines[i]));
+    }
+
+    // Verify file_level filtering (Info suppresses Trace & Debug, keeps Info+).
     logger.setConsoleLevel(parafashion_log::LogLevel::Off);
     logger.setFileLevel(parafashion_log::LogLevel::Info);
 
@@ -282,10 +423,11 @@ void testLogLevels() {
         parafashion_log::logInfo("visible info line");
         parafashion_log::logWarn("visible warn line");
         parafashion_log::logError("visible error line");
-        parafashion_log::logFileOnly("file only line");
     }
 
-    const std::string field_path = temp_dir + "/field.log";
+    const std::string field_path = logger.logFilePath(parafashion_log::Stage::Field);
+    checkTrue("field log filename matches session pattern",
+              hasSessionFilenameFormat(field_path, "field"));
     const std::vector<std::string> lines = readAllLines(field_path);
     checkTrue("file_level=Info suppresses trace",
               !containsSubstring(lines, "hidden trace line"));
@@ -297,14 +439,11 @@ void testLogLevels() {
               containsSubstring(lines, "visible warn line"));
     checkTrue("file_level=Info keeps error",
               containsSubstring(lines, "visible error line"));
-    checkTrue("file_level=Info keeps fileOnly",
-              containsSubstring(lines, "file only line"));
 
     logger.resetForTests();
-    removeIfExists(field_path);
-    rmdir(temp_dir.c_str());
+    removeDirContentsAndDir(temp_dir);
 
-    // Verify every registered RateLimitKey resolves to non-empty metadata.
+    // Verify every registered RateLimitKey (algorithm + OpenGL) resolves to non-empty metadata.
     const parafashion_log::RateLimitKey all_keys[] = {
         parafashion_log::RateLimitKey::ClothSanitizingNan,
         parafashion_log::RateLimitKey::BaryDecompFailed,
@@ -312,6 +451,14 @@ void testLogLevels() {
         parafashion_log::RateLimitKey::BarySolveNoConvergence,
         parafashion_log::RateLimitKey::BarySolveInvalidInput,
         parafashion_log::RateLimitKey::BarySolveFailed,
+        parafashion_log::RateLimitKey::GlInvalidEnum,
+        parafashion_log::RateLimitKey::GlInvalidValue,
+        parafashion_log::RateLimitKey::GlInvalidOperation,
+        parafashion_log::RateLimitKey::GlInvalidFramebufferOperation,
+        parafashion_log::RateLimitKey::GlOutOfMemory,
+        parafashion_log::RateLimitKey::GlStackUnderflow,
+        parafashion_log::RateLimitKey::GlStackOverflow,
+        parafashion_log::RateLimitKey::GlUnknownError,
     };
     for (std::size_t i = 0; i < sizeof(all_keys) / sizeof(all_keys[0]); ++i) {
         const parafashion_log::RateLimitEntry &entry =
@@ -333,63 +480,70 @@ void testStageLogger() {
     parafashion_log::StageLogger &logger = parafashion_log::StageLogger::instance();
     logger.resetForTests();
     logger.setLogDir(temp_dir + "/");
-    logger.setConsoleLevel(parafashion_log::LogLevel::Warn);
+    logger.setConsoleLevel(parafashion_log::LogLevel::Off);
     logger.setFileLevel(parafashion_log::LogLevel::Trace);
 
     // Unused stages should not create files; tracing & parametrization should.
     {
         parafashion_log::ScopedStage s(parafashion_log::Stage::Tracing);
-        parafashion_log::logFileOnly("Param time : 1234 [us]");
-        parafashion_log::logFileOnly("brace test {0} {name} {}");
+        parafashion_log::logTrace("Param time : 1234 [us]");
+        parafashion_log::logTrace("brace test {0} {name} {}");
         for (int i = 0; i < 5; ++i) {
             parafashion_log::logTrace("ERROR sample " + std::to_string(i));
         }
         for (int i = 0; i < 5; ++i) {
             parafashion_log::logRateLimited(parafashion_log::RateLimitKey::BaryDecompFailed);
         }
+        for (int i = 0; i < 3; ++i) {
+            parafashion_log::logRateLimited(parafashion_log::RateLimitKey::GlInvalidOperation);
+        }
     }
 
     // Re-entrant ScopedStage should NOT emit duplicate start/end banners.
     {
         parafashion_log::ScopedStage outer(parafashion_log::Stage::Parametrization);
-        parafashion_log::logFileOnly("outer line 1\nouter line 2\nouter line 3\n");
+        parafashion_log::logTrace("outer line 1\nouter line 2\nouter line 3\n");
         {
             parafashion_log::ScopedStage inner(parafashion_log::Stage::Parametrization);
-            parafashion_log::logFileOnly("inner line");
+            parafashion_log::logTrace("inner line");
         }
     }
 
-    const std::string tracing_path = temp_dir + "/tracing.log";
-    const std::string param_path = temp_dir + "/parametrization.log";
-    const std::string export_path = temp_dir + "/export.log";
-    const std::string symm_path = temp_dir + "/symmetrize.log";
-    const std::string field_path = temp_dir + "/field.log";
+    const std::string tracing_path = logger.logFilePath(parafashion_log::Stage::Tracing);
+    const std::string param_path = logger.logFilePath(parafashion_log::Stage::Parametrization);
 
-    checkTrue("tracing.log created lazily", fileExists(tracing_path));
-    checkTrue("parametrization.log created lazily", fileExists(param_path));
-    checkTrue("export.log NOT created when unused", !fileExists(export_path));
-    checkTrue("symmetrize.log NOT created when unused", !fileExists(symm_path));
-    checkTrue("field.log NOT created when unused", !fileExists(field_path));
+    checkTrue("tracing path matches session filename format",
+              hasSessionFilenameFormat(tracing_path, "tracing"));
+    checkTrue("param path matches session filename format",
+              hasSessionFilenameFormat(param_path, "parametrization"));
+    checkTrue("tracing log created lazily", fileExists(tracing_path));
+    checkTrue("parametrization log created lazily", fileExists(param_path));
+
+    // Only tracing and parametrization files should exist in temp_dir.
+    const std::vector<std::string> created_files = listDirFiles(temp_dir);
+    checkEqSize("only 2 stage log files created", created_files.size(), 2);
 
     const std::vector<std::string> tracing_lines = readAllLines(tracing_path);
-    checkTrue("tracing.log non-empty", !tracing_lines.empty());
+    checkTrue("tracing log non-empty", !tracing_lines.empty());
     for (std::size_t i = 0; i < tracing_lines.size(); ++i) {
-        checkTrue("tracing.log line has timestamp", hasTimestampPrefix(tracing_lines[i]));
+        checkTrue("tracing log line has timestamp", hasTimestampPrefix(tracing_lines[i]));
     }
-    checkTrue("tracing.log contains stage start",
+    checkTrue("tracing log contains stage start",
               containsSubstring(tracing_lines, "=== Stage start: tracing ==="));
-    checkTrue("tracing.log contains stage end",
+    checkTrue("tracing log contains stage end",
               containsSubstring(tracing_lines, "=== Stage end: tracing ("));
-    checkTrue("tracing.log contains braces verbatim",
+    checkTrue("tracing log contains braces verbatim",
               containsSubstring(tracing_lines, "brace test {0} {name} {}"));
-    // All 5 raw rate-limited occurrences must appear in the file.
     for (int i = 0; i < 5; ++i) {
-        checkTrue("tracing.log contains raw rate-limited error",
+        checkTrue("tracing log contains trace sample",
                   containsSubstring(tracing_lines, "ERROR sample " + std::to_string(i)));
     }
-    checkEqSize("tracing.log contains all 5 fixed rate-limited messages",
+    checkEqSize("tracing log contains all 5 BaryDecompFailed messages",
                 countSubstring(tracing_lines, "ERROR: decomposition failed"),
                 5);
+    checkEqSize("tracing log contains all 3 GlInvalidOperation messages",
+                countSubstring(tracing_lines, "OpenGL Error: Invalid Operation"),
+                3);
 
     const std::vector<std::string> param_lines = readAllLines(param_path);
     checkEqSize("re-entrant param Stage start count",
@@ -401,43 +555,102 @@ void testStageLogger() {
     checkTrue("multi-line line 3 present", containsSubstring(param_lines, "outer line 3"));
     checkTrue("inner line present", containsSubstring(param_lines, "inner line"));
     for (std::size_t i = 0; i < param_lines.size(); ++i) {
-        checkTrue("parametrization.log line has timestamp", hasTimestampPrefix(param_lines[i]));
+        checkTrue("parametrization log line has timestamp", hasTimestampPrefix(param_lines[i]));
     }
 
-    // Append mode check: resetForTests() + re-open same dir must append, not truncate.
-    const std::size_t prev_param_count = param_lines.size();
+    // New session check across >= 1s boundary creates a new timestamped file.
+    std::this_thread::sleep_for(std::chrono::milliseconds(1100));
     logger.resetForTests();
     logger.setLogDir(temp_dir);
+    logger.setConsoleLevel(parafashion_log::LogLevel::Off);
     {
         parafashion_log::ScopedStage s(parafashion_log::Stage::Parametrization);
-        parafashion_log::logFileOnly("appended line");
+        parafashion_log::logTrace("second session line");
     }
-    const std::vector<std::string> param_lines_after = readAllLines(param_path);
-    checkTrue("append mode grows file", param_lines_after.size() > prev_param_count);
-    checkTrue("append mode retains earlier lines",
-              containsSubstring(param_lines_after, "outer line 1"));
-    checkTrue("append mode includes new line",
-              containsSubstring(param_lines_after, "appended line"));
+    const std::string param_path_2 = logger.logFilePath(parafashion_log::Stage::Parametrization);
+    checkTrue("second session creates distinct timestamped file",
+              param_path_2 != param_path);
+    checkTrue("second session filename matches format",
+              hasSessionFilenameFormat(param_path_2, "parametrization"));
+    checkTrue("second session file exists", fileExists(param_path_2));
+    checkTrue("first session file still intact", fileExists(param_path));
+    checkTrue("second session contains new line",
+              containsSubstring(readAllLines(param_path_2), "second session line"));
 
     // Graceful failure on unwritable directory.
     logger.resetForTests();
+    logger.setConsoleLevel(parafashion_log::LogLevel::Off);
     logger.setLogDir("/dev/null/impossible_parafashion_logs_dir");
     {
         parafashion_log::ScopedStage s(parafashion_log::Stage::Export);
-        parafashion_log::logFileOnly("should not crash");
         parafashion_log::logTrace("should not throw trace");
         parafashion_log::logError("should not throw error");
         parafashion_log::logRateLimited(parafashion_log::RateLimitKey::BarySolveFailed);
     }
 
     logger.resetForTests();
+    removeDirContentsAndDir(temp_dir);
+}
 
-    removeIfExists(tracing_path);
-    removeIfExists(param_path);
-    removeIfExists(export_path);
-    removeIfExists(symm_path);
-    removeIfExists(field_path);
-    rmdir(temp_dir.c_str());
+void testX11DedicatedLog() {
+#if defined(__linux__) || (defined(__unix__) && !defined(__APPLE__))
+    std::string temp_dir = makeTempDir();
+    checkTrue("mkdtemp x11 succeeded", !temp_dir.empty());
+    if (temp_dir.empty()) {
+        return;
+    }
+
+    parafashion_log::StageLogger &logger = parafashion_log::StageLogger::instance();
+    logger.resetForTests();
+    ResetXErrorLimiterForTests();
+
+    const std::string nested_dir = temp_dir + "/nested/x11_logs";
+    logger.setLogDir(nested_dir);
+
+    // Emit 5 identical X11 errors: all 5 must be written directly (no rate limit)
+    // and nothing should be printed to stderr during normal operation.
+    const std::vector<std::string> normal_stderr = captureStderrLines([&]() {
+        for (int i = 0; i < 5; ++i) {
+            HandleXErrorForTests(8, 152);
+        }
+    });
+    checkEqSize("x11 normal write does not emit to stderr", normal_stderr.size(), 0);
+
+    const std::string x11_path = XErrorLogFilePath();
+    checkTrue("x11 file path non-empty", !x11_path.empty());
+    checkTrue("x11 file matches <YYYYMMDD_HHMMSS>-X11.log",
+              hasSessionFilenameFormat(x11_path, "X11"));
+    checkTrue("x11 file exists in nested dir", fileExists(x11_path));
+
+    const std::vector<std::string> x11_lines = readAllLines(x11_path);
+    checkEqSize("x11 records all 5 errors without rate limiting", x11_lines.size(), 5);
+    for (std::size_t i = 0; i < x11_lines.size(); ++i) {
+        checkTrue("x11 line has timestamp prefix", hasTimestampPrefix(x11_lines[i]));
+        checkTrue("x11 line has error details",
+                  x11_lines[i].find("Ignoring Xlib error: error code 8 request code 152") !=
+                      std::string::npos);
+    }
+
+    // Unwritable directory must fall back to stderr with timestamp prefix.
+    ResetXErrorLimiterForTests();
+    logger.setLogDir("/dev/null/impossible_x11_dir");
+    const std::vector<std::string> fallback_stderr = captureStderrLines([&]() {
+        HandleXErrorForTests(11, 42);
+    });
+    checkTrue("x11 fallback leaves file path empty", XErrorLogFilePath().empty());
+    checkEqSize("x11 fallback emits 1 line to stderr", fallback_stderr.size(), 1);
+    if (!fallback_stderr.empty()) {
+        checkTrue("x11 fallback line has timestamp prefix",
+                  hasTimestampPrefix(fallback_stderr[0]));
+        checkTrue("x11 fallback line has error details",
+                  fallback_stderr[0].find("Ignoring Xlib error: error code 11 request code 42") !=
+                      std::string::npos);
+    }
+
+    ResetXErrorLimiterForTests();
+    logger.resetForTests();
+    removeDirContentsAndDir(temp_dir);
+#endif
 }
 
 } // namespace
@@ -446,6 +659,7 @@ int main() {
     testRateLimiter();
     testLogLevels();
     testStageLogger();
+    testX11DedicatedLog();
 
     if (g_failures > 0) {
         std::cerr << g_failures << " test(s) failed." << std::endl;

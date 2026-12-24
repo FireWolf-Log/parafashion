@@ -40,7 +40,6 @@
 
 #include <GL/glew.h>
 #include <QMouseEvent>
-#include <param/rate_limiter.h>
 #include <param/stage_logger.h>
 
 #include <math.h>
@@ -1294,52 +1293,33 @@ void MyGLWidget::paintGL ()
 
     GLenum glErr = glGetError();
     if (glErr != GL_NO_ERROR) {
-        static parafashion_log::RateLimiter glErrorLimiter;
-
-        parafashion_log::RateLimitConfig cfg;
-        cfg.interval_seconds =
-            parafashion_log::StageLogger::instance().rateLimitConfig().interval_seconds;
-        cfg.every_n = 0;
-        cfg.emit_first = true;
-        glErrorLimiter.setConfig(cfg);
-
-        const std::string key = std::to_string(static_cast<unsigned int>(glErr));
-        const parafashion_log::RateLimitDecision decision = glErrorLimiter.record(key);
-
-        if (decision.should_emit) {
-            const char* errStr = "Unknown Error";
-            switch(glErr) {
-            case GL_INVALID_ENUM :
-                errStr = "Invalid Enum";
-                break;
-            case GL_INVALID_VALUE :
-                errStr = "Invalid Value";
-                break;
-            case GL_INVALID_OPERATION :
-                errStr = "Invalid Operation";
-                break;
-            case GL_INVALID_FRAMEBUFFER_OPERATION :
-                errStr = "Invalid FB Operation";
-                break;
-            case GL_OUT_OF_MEMORY :
-                errStr = "Out of Memory";
-                break;
-            case GL_STACK_UNDERFLOW :
-                errStr = "Stuck Underflow";
-                break;
-            case GL_STACK_OVERFLOW :
-                errStr = "Stuck Overflow";
-                break;
-            }
-
-            if (decision.suppressed_count > 0) {
-                parafashion_log::logWarn(
-                    std::string(errStr) + " (repeated " +
-                    std::to_string(decision.suppressed_count) + " times)");
-            } else {
-                parafashion_log::logWarn(errStr);
-            }
+        parafashion_log::RateLimitKey key = parafashion_log::RateLimitKey::GlUnknownError;
+        switch(glErr) {
+        case GL_INVALID_ENUM :
+            key = parafashion_log::RateLimitKey::GlInvalidEnum;
+            break;
+        case GL_INVALID_VALUE :
+            key = parafashion_log::RateLimitKey::GlInvalidValue;
+            break;
+        case GL_INVALID_OPERATION :
+            key = parafashion_log::RateLimitKey::GlInvalidOperation;
+            break;
+        case GL_INVALID_FRAMEBUFFER_OPERATION :
+            key = parafashion_log::RateLimitKey::GlInvalidFramebufferOperation;
+            break;
+        case GL_OUT_OF_MEMORY :
+            key = parafashion_log::RateLimitKey::GlOutOfMemory;
+            break;
+        case GL_STACK_UNDERFLOW :
+            key = parafashion_log::RateLimitKey::GlStackUnderflow;
+            break;
+        case GL_STACK_OVERFLOW :
+            key = parafashion_log::RateLimitKey::GlStackOverflow;
+            break;
+        default:
+            break;
         }
+        parafashion_log::logRateLimited(key);
     }
 
     //assert(glGetError()==GL_NO_ERROR);

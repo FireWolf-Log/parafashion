@@ -28,6 +28,12 @@ int main(int argc, char *argv[])
     bool has_log_dir = false;
     std::string log_dir;
     bool has_log_cfg = false;
+    bool has_console_level = false;
+    parafashion_log::LogLevel console_level =
+        parafashion_log::StageLogger::instance().consoleLevel();
+    bool has_file_level = false;
+    parafashion_log::LogLevel file_level =
+        parafashion_log::StageLogger::instance().fileLevel();
 
     for (int i = 1; i < argc; ++i)
     {
@@ -108,6 +114,58 @@ int main(int argc, char *argv[])
                 return 1;
             }
         }
+        else if (std::strcmp(arg, "--log-console-level") == 0 && i + 1 < argc)
+        {
+            const char *val_str = argv[++i];
+            if (parafashion_log::parseLogLevel(val_str, console_level))
+            {
+                has_console_level = true;
+            }
+            else
+            {
+                fprintf(stderr, "Invalid --log-console-level value: %s\n", val_str);
+                return 1;
+            }
+        }
+        else if (std::strncmp(arg, "--log-console-level=", 20) == 0)
+        {
+            const char *val_str = arg + 20;
+            if (parafashion_log::parseLogLevel(val_str, console_level))
+            {
+                has_console_level = true;
+            }
+            else
+            {
+                fprintf(stderr, "Invalid --log-console-level value: %s\n", val_str);
+                return 1;
+            }
+        }
+        else if (std::strcmp(arg, "--log-file-level") == 0 && i + 1 < argc)
+        {
+            const char *val_str = argv[++i];
+            if (parafashion_log::parseLogLevel(val_str, file_level))
+            {
+                has_file_level = true;
+            }
+            else
+            {
+                fprintf(stderr, "Invalid --log-file-level value: %s\n", val_str);
+                return 1;
+            }
+        }
+        else if (std::strncmp(arg, "--log-file-level=", 17) == 0)
+        {
+            const char *val_str = arg + 17;
+            if (parafashion_log::parseLogLevel(val_str, file_level))
+            {
+                has_file_level = true;
+            }
+            else
+            {
+                fprintf(stderr, "Invalid --log-file-level value: %s\n", val_str);
+                return 1;
+            }
+        }
         else
         {
             positional.push_back(arg);
@@ -122,10 +180,22 @@ int main(int argc, char *argv[])
     {
         parafashion_log::StageLogger::instance().setRateLimitConfig(log_cfg);
     }
+    if (has_console_level)
+    {
+        parafashion_log::StageLogger::instance().setConsoleLevel(console_level);
+    }
+    if (has_file_level)
+    {
+        parafashion_log::StageLogger::instance().setFileLevel(file_level);
+    }
 
     if (positional.empty())
     {
-        fprintf(stderr, "Usage: %s [--log-dir <dir>] [--log-interval <sec>] [--log-every <N>] <deformed_mesh> [ref_mesh] [frames]\n", argv[0]);
+        fprintf(stderr,
+                "Usage: %s [--log-dir <dir>] [--log-interval <sec>] [--log-every <N>] "
+                "[--log-console-level <level>] [--log-file-level <level>] "
+                "<deformed_mesh> [ref_mesh] [frames]\n",
+                argv[0]);
         return 1;
     }
 

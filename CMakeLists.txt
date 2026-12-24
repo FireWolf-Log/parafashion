@@ -90,7 +90,8 @@ add_test(NAME test_svg_scale_match COMMAND test_svg_scale_match WORKING_DIRECTOR
 
 add_executable(test_stage_logger
   tests/test_stage_logger.cpp
+  src/xerror_limiter.cpp
   lib/garment-flattening/src/param/stage_logger.cpp)
 target_include_directories(test_stage_logger PRIVATE include lib/garment-flattening/include)
-target_link_libraries(test_stage_logger PRIVATE spdlog::spdlog)
+target_link_libraries(test_stage_logger PRIVATE spdlog::spdlog ${CMAKE_DL_LIBS})
 add_test(NAME test_stage_logger COMMAND test_stage_logger)

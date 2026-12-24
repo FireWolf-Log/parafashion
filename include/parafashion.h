@@ -384,7 +384,7 @@ public:
                 #ifdef PRINT_PARAFASHION_TIMING
                 steady_clock::time_point post_param = steady_clock::now();
                 int param_time = duration_cast<microseconds>(post_param - pre_param).count();
-                parafashion_log::logFileOnly("Param time : " + std::to_string(param_time) + " [µs]");
+                parafashion_log::logTrace("Param time : " + std::to_string(param_time) + " [µs]");
                 #endif
                 //if ((!success)||(DoSelfInt)) return 1000;
                 ScalarType A=0;
@@ -424,7 +424,7 @@ public:
                 #ifdef PRINT_PARAFASHION_TIMING
                 steady_clock::time_point post_param = steady_clock::now();
                 int param_time = duration_cast<microseconds>(post_param - pre_param).count();
-                parafashion_log::logFileOnly("Param time : " + std::to_string(param_time) + " [µs]");
+                parafashion_log::logTrace("Param time : " + std::to_string(param_time) + " [µs]");
                 #endif
                 vcg::tri::Distortion<TraceMesh,false>::SetQasDistorsion(m,vcg::tri::Distortion<TraceMesh,false>::EdgeComprStretch);
                 ScalarType A=0;
@@ -436,7 +436,7 @@ public:
                 {
                     std::ostringstream oss;
                     oss << "Area:" << A;
-                    parafashion_log::logFileOnly(oss.str());
+                    parafashion_log::logTrace(oss.str());
                 }
                 return A;
             }
@@ -448,7 +448,7 @@ public:
 #ifdef PRINT_PARAFASHION_TIMING
                 steady_clock::time_point post_param = steady_clock::now();
                 int param_time = duration_cast<microseconds>(post_param - pre_param).count();
-                parafashion_log::logFileOnly("Param time : " + std::to_string(param_time) + " [µs]");
+                parafashion_log::logTrace("Param time : " + std::to_string(param_time) + " [µs]");
 #endif
                 vcg::tri::Distortion<TraceMesh,false>::SetQasDistorsion(m,vcg::tri::Distortion<TraceMesh,false>::EdgeComprStretch);
                 ScalarType A=0;

@@ -372,7 +372,7 @@ public:
             {
                 std::ostringstream oss;
                 oss << "V0" << V0 << "\nV1" << V1;
-                parafashion_log::logFileOnly(oss.str());
+                parafashion_log::logTrace(oss.str());
             }
             if (fabs(V0)>fabs(V1))
                 mesh.face[i].Q()=V0;
