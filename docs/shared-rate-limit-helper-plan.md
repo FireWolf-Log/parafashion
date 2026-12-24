@@ -286,8 +286,11 @@ For **each** phase (Phase 1 and Phase 2):
   - Preserved documented exceptions only: data-file writers (`fprintf(F, ...)` in `src/myglwidget.cpp`), pre-init CLI argument errors / `Usage:` (`apps/parafashion.cpp`), and X11 lightweight file writer (`src/xerror_limiter.cpp`).
 
 #### Verification Notes
-- Verified natively against `spdlog v1.9.2`:
+- Full CMake + Ninja build (Qt5, OpenGL, GLUT, BLAS/LAPACK, libigl, vcglib, AntTweakBar, spdlog/fmt; with `-DCMAKE_CXX_FLAGS="-include cstdint"` for GCC 13 compatibility with unmodified `lib/libigl`):
+  - Targets built cleanly (`[536/536]`): `test_stage_logger`, `test_unit_scale`, `woven_param`, `parafashion`, and `param`.
+  - `ctest -R "test_stage_logger|test_unit_scale" --output-on-failure`: **100% passed (2/2)**.
+  - CLI smoke tests on built `parafashion` binary verified updated `Usage:`, missing-value guard (`--log-console-level`), and invalid-level rejection (`--log-file-level=bogus`).
+- Additional standalone compiler & sanitizer checks against `spdlog v1.9.2`:
   - `test_stage_logger` (C++14, C++11, and ASan+UBSan with `-Wall -Wextra -Werror -pthread`): **All stage_logger tests passed.**
   - `test_unit_scale` (C++11 / C++14 with `-Wall -Wextra -Werror`): **All unit_scale tests passed.**
-  - Header hygiene audit: zero `<spdlog/...>` includes in `rate_limiter.h`, `stage_logger.h`, `xerror_limiter.h`, `xerror_limiter.cpp`; zero `logFileOnly` references in code; zero stray raw console prints in migrated scopes.
-- Note: Full Qt5/OpenGL/libigl `woven_param` and `parafashion` binary builds require the Docker build environment (`Dockerfile`) and were not run directly in the minimal VM sandbox (where Qt5/apt mirrors are unavailable).
+  - Header hygiene & raw-print audit: zero `<spdlog/...>` includes in `rate_limiter.h`, `stage_logger.h`, `xerror_limiter.h`, `xerror_limiter.cpp`; zero `logFileOnly` references in code; zero stray raw console prints in migrated scopes.
