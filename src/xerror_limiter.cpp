@@ -66,9 +66,9 @@ public:
 
     void writeError(const std::string &log_dir, int error_code, int request_code) {
         const std::string norm_dir = parafashion_log::normalizeLogDirPath(log_dir);
-        const std::string ts = parafashion_log::formatLineTimestamp();
 
         std::lock_guard<std::mutex> lock(mutex_);
+        const std::chrono::system_clock::time_point now = std::chrono::system_clock::now();
         if (opened_dir_ != norm_dir) {
             closeLocked();
             opened_dir_ = norm_dir;
@@ -79,7 +79,7 @@ public:
             open_attempted_ = true;
             if (ensureDirectoryExists(norm_dir)) {
                 const std::string path =
-                    parafashion_log::buildTimestampedLogFilePath(norm_dir, "X11");
+                    parafashion_log::buildTimestampedLogFilePath(norm_dir, "X11", now);
                 std::FILE *fp = std::fopen(path.c_str(), "a");
                 if (fp) {
                     file_ = fp;
@@ -88,6 +88,7 @@ public:
             }
         }
 
+        const std::string ts = parafashion_log::formatLineTimestamp(now);
         // Write lightweight timestamped line to <log_dir>/<yyyymmdd_HHMMSS>-X11.log.
         // Fall back to stderr only if directory creation or file opening failed.
         std::FILE *out = file_ ? file_ : stderr;

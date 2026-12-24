@@ -4,6 +4,7 @@ include(libs.pri)
 
 SOURCES = \
     src/myglwidget.cpp \
+    src/xerror_limiter.cpp \
     apps/parafashion.cpp
 
 DEFINES += GLEW_STATIC
@@ -76,6 +77,7 @@ HEADERS += include/symmetrizer.h \
     include/myglwidget.h \
     include/parafashion.h \
     include/smooth_field_directional.h \
+    include/xerror_limiter.h \
     ./lib/garment-flattening/include/param/rate_limiter.h \
     ./lib/garment-flattening/include/param/stage_logger.h \
     $$LIBIGLPATH/include/igl/principal_curvature.h \
@@ -115,7 +117,7 @@ SOURCES += $$GLEWPATH/src/glew.c
 
 unix {
     DEFINES += SPDLOG_COMPILED_LIB SPDLOG_FMT_EXTERNAL
-    LIBS += -lspdlog -lfmt
+    LIBS += -lspdlog -lfmt -ldl
 }
 
 # Mac specific Config required to avoid to make application bundles

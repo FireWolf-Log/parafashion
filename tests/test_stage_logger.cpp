@@ -480,11 +480,12 @@ void testStageLogger() {
     parafashion_log::StageLogger &logger = parafashion_log::StageLogger::instance();
     logger.resetForTests();
     logger.setLogDir(temp_dir + "/");
-    logger.setConsoleLevel(parafashion_log::LogLevel::Off);
+    logger.setConsoleLevel(parafashion_log::LogLevel::Warn);
     logger.setFileLevel(parafashion_log::LogLevel::Trace);
 
     // Unused stages should not create files; tracing & parametrization should.
-    {
+    // Capture console output to verify first-emit + stage-exit flush summaries and timestamps.
+    const std::vector<std::string> tracing_console_lines = captureStderrLines([&]() {
         parafashion_log::ScopedStage s(parafashion_log::Stage::Tracing);
         parafashion_log::logTrace("Param time : 1234 [us]");
         parafashion_log::logTrace("brace test {0} {name} {}");
@@ -497,7 +498,22 @@ void testStageLogger() {
         for (int i = 0; i < 3; ++i) {
             parafashion_log::logRateLimited(parafashion_log::RateLimitKey::GlInvalidOperation);
         }
+    });
+    checkEqSize("console emitted 4 rate-limited lines (2 first + 2 flush)",
+                tracing_console_lines.size(),
+                4);
+    for (std::size_t i = 0; i < tracing_console_lines.size(); ++i) {
+        checkTrue("rate-limited console line has timestamp prefix",
+                  hasTimestampPrefix(tracing_console_lines[i]));
     }
+    checkTrue("console has BaryDecompFailed flush summary",
+              containsSubstring(tracing_console_lines,
+                                "ERROR: decomposition failed (repeated 4 times, total 5)"));
+    checkTrue("console has GlInvalidOperation flush summary",
+              containsSubstring(tracing_console_lines,
+                                "OpenGL Error: Invalid Operation (repeated 2 times, total 3)"));
+
+    logger.setConsoleLevel(parafashion_log::LogLevel::Off);
 
     // Re-entrant ScopedStage should NOT emit duplicate start/end banners.
     {

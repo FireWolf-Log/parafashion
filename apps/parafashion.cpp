@@ -38,8 +38,13 @@ int main(int argc, char *argv[])
     for (int i = 1; i < argc; ++i)
     {
         const char *arg = argv[i];
-        if (std::strcmp(arg, "--log-dir") == 0 && i + 1 < argc)
+        if (std::strcmp(arg, "--log-dir") == 0)
         {
+            if (i + 1 >= argc)
+            {
+                fprintf(stderr, "Missing value for --log-dir\n");
+                return 1;
+            }
             log_dir = argv[++i];
             has_log_dir = true;
         }
@@ -48,8 +53,13 @@ int main(int argc, char *argv[])
             log_dir = arg + 10;
             has_log_dir = true;
         }
-        else if (std::strcmp(arg, "--log-interval") == 0 && i + 1 < argc)
+        else if (std::strcmp(arg, "--log-interval") == 0)
         {
+            if (i + 1 >= argc)
+            {
+                fprintf(stderr, "Missing value for --log-interval\n");
+                return 1;
+            }
             char *endptr = nullptr;
             errno = 0;
             double val = std::strtod(argv[++i], &endptr);
@@ -81,8 +91,13 @@ int main(int argc, char *argv[])
                 return 1;
             }
         }
-        else if (std::strcmp(arg, "--log-every") == 0 && i + 1 < argc)
+        else if (std::strcmp(arg, "--log-every") == 0)
         {
+            if (i + 1 >= argc)
+            {
+                fprintf(stderr, "Missing value for --log-every\n");
+                return 1;
+            }
             char *endptr = nullptr;
             errno = 0;
             unsigned long long val = std::strtoull(argv[++i], &endptr, 10);
@@ -114,8 +129,13 @@ int main(int argc, char *argv[])
                 return 1;
             }
         }
-        else if (std::strcmp(arg, "--log-console-level") == 0 && i + 1 < argc)
+        else if (std::strcmp(arg, "--log-console-level") == 0)
         {
+            if (i + 1 >= argc)
+            {
+                fprintf(stderr, "Missing value for --log-console-level\n");
+                return 1;
+            }
             const char *val_str = argv[++i];
             if (parafashion_log::parseLogLevel(val_str, console_level))
             {
@@ -140,8 +160,13 @@ int main(int argc, char *argv[])
                 return 1;
             }
         }
-        else if (std::strcmp(arg, "--log-file-level") == 0 && i + 1 < argc)
+        else if (std::strcmp(arg, "--log-file-level") == 0)
         {
+            if (i + 1 >= argc)
+            {
+                fprintf(stderr, "Missing value for --log-file-level\n");
+                return 1;
+            }
             const char *val_str = argv[++i];
             if (parafashion_log::parseLogLevel(val_str, file_level))
             {
