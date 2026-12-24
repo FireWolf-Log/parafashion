@@ -249,3 +249,45 @@ For **each** phase (Phase 1 and Phase 2):
 - Confirm every log line starts with `[YYYY-MM-DD HH:MM:SS.mmm] ` across console, stage log files, and X11 log file / `stderr` fallback.
 - Confirm default console shows `Debug`/`Info`/`Warn`/`Error` while `Trace` appears only in log files, and `--log-console-level trace` surfaces `Trace` on console.
 - Confirm `--log-interval` and `--log-every` throttle all algorithm and OpenGL repeated errors consistently via `StageLogger::logRateLimited(RateLimitKey)`.
+
+---
+
+## Execution Log
+
+### Status Summary
+
+| Phase | Status | Commits | Independent Review & Verification |
+|---|---|---|---|
+| **Phase 1** | Completed | `garment-flattening`: `b58d9e2`<br/>`parafashion`: `94e40ee`, `a5d480f` (review fixes) | **PASS_WITH_MINOR** → all 4 minor findings fixed in `a5d480f` and re-verified (**PASS**). C++14, C++11, and ASan+UBSan (`-Wall -Wextra -Werror`) all passed. |
+| **Phase 2** | Completed | `garment-flattening`: `6dce7e1`<br/>`parafashion`: `a2c3d8f` | **PASS** (zero blockers). C++14, C++11, ASan+UBSan `test_stage_logger`, and `test_unit_scale` all passed with `-Wall -Wextra -Werror`. |
+| **Phase 3 (`xfield_tracer`)** | Deferred | — | Intentionally deferred to a separate follow-up task. |
+
+### Detailed Record
+
+#### Phase 1 — Core Logging Architecture, Dedicated X11 File & Session Filenames
+- **`lib/garment-flattening` (`b58d9e2`)**:
+  - Added dependency-free `normalizeLogDirPath`, `formatSessionTimestamp`, `formatLineTimestamp`, `buildTimestampedLogFilePath`, and `formatRateLimitedMessage` in `include/param/rate_limiter.h` (zero `<spdlog/...>` headers).
+  - Expanded `RateLimitKey` with 8 OpenGL keys (`GlInvalidEnum`..`GlUnknownError`), kept `StageLogger::logRateLimited(RateLimitKey)` strictly enum-only, and removed public `logFileOnly`.
+  - Updated `StageLogger` (`src/param/stage_logger.cpp`): console default changed to `LogLevel::Debug`, file default kept at `LogLevel::Trace`, console sink pattern updated to `[%Y-%m-%d %H:%M:%S.%e] [%n] [%^%l%$] %v`, stage files created lazily as `<log_dir>/<YYYYMMDD_HHMMSS>-<stage>.log`, and rate-limit summary formatting unified on `formatRateLimitedMessage`.
+  - Migrated `logFileOnly` calls in `src/param/multi_patch_param.cpp` and `src/param/metrics.cpp` to `logTrace` (and deduplicated final seam summaries in `metrics.cpp` into `logInfo`).
+- **`parafashion` (`94e40ee`, `a5d480f`)**:
+  - Replaced local `glErrorLimiter` in `src/myglwidget.cpp` with enum-only `parafashion_log::logRateLimited(RateLimitKey::Gl*)`.
+  - Rewrote `src/xerror_limiter.cpp` (zero `spdlog`, zero `RateLimiter`) to write lightweight timestamped lines directly into `<log_dir>/<YYYYMMDD_HHMMSS>-X11.log` with recursive directory creation, single timestamp capture under lock, and fallback to `stderr` only if opening fails.
+  - Added `--log-console-level` / `--log-file-level` CLI flags (with explicit missing-value error guards) in `apps/parafashion.cpp`.
+  - Migrated `logFileOnly` calls in `include/parafashion.h`, `include/parametrizer.h`, and `include/svg_exporter.h` to `logTrace`.
+  - Synced `CMakeLists.txt` and `Parafashion.pro` with `src/xerror_limiter.cpp`, `include/xerror_limiter.h`, and `-ldl`.
+  - Expanded `tests/test_stage_logger.cpp` to cover `formatRateLimitedMessage`, timestamp/filename helpers, `Debug`/`Trace` defaults, uniform console/file/X11 timestamps, all 14 `RateLimitKey` entries, console rate-limit flush summaries, multi-session distinct timestamped files, and X11 dedicated file + `stderr` fallback.
+
+#### Phase 2 — Unified `spdlog` Migration of Remaining Raw Prints
+- **`lib/garment-flattening` (`6dce7e1`)**:
+  - Migrated all active `std::cout`/`printf` calls in `src/param/bary_optimizer.cpp`, `src/param/cloth_param.cpp`, `src/param/dart.cpp`, `src/param/metrics.cpp`, `src/param/multi_patch_param.cpp`, `src/param/param_utils.cpp`, and `include/param/export_pattern.h` to `parafashion_log::logError` / `logWarn` / `logInfo` / `logDebug` / `logTrace`.
+- **`parafashion` (`a2c3d8f`)**:
+  - Migrated all active `std::cout`/`std::cerr`/`printf` calls in `apps/parafashion.cpp`, `apps/param.cpp`, `src/myglwidget.cpp`, `include/animation_manager.h`, `include/field_computation.h`, `include/parafashion.h`, `include/parametrizer.h`, and `include/svg_exporter.h` to `parafashion_log`.
+  - Preserved documented exceptions only: data-file writers (`fprintf(F, ...)` in `src/myglwidget.cpp`), pre-init CLI argument errors / `Usage:` (`apps/parafashion.cpp`), and X11 lightweight file writer (`src/xerror_limiter.cpp`).
+
+#### Verification Notes
+- Verified natively against `spdlog v1.9.2`:
+  - `test_stage_logger` (C++14, C++11, and ASan+UBSan with `-Wall -Wextra -Werror -pthread`): **All stage_logger tests passed.**
+  - `test_unit_scale` (C++11 / C++14 with `-Wall -Wextra -Werror`): **All unit_scale tests passed.**
+  - Header hygiene audit: zero `<spdlog/...>` includes in `rate_limiter.h`, `stage_logger.h`, `xerror_limiter.h`, `xerror_limiter.cpp`; zero `logFileOnly` references in code; zero stray raw console prints in migrated scopes.
+- Note: Full Qt5/OpenGL/libigl `woven_param` and `parafashion` binary builds require the Docker build environment (`Dockerfile`) and were not run directly in the minimal VM sandbox (where Qt5/apt mirrors are unavailable).
