@@ -8,6 +8,7 @@
 #endif
 
 #include "param/cloth_param.h"
+#include "param/stage_logger.h"
 
 int main(int argc, char *argv[]){
 
@@ -23,7 +24,7 @@ int main(int argc, char *argv[]){
     ClothParam cloth(V_3d, F, 0.05);
     bool success = cloth.paramAttempt();
 
-    std::cout << "Success: " << success << std::endl;
+    parafashion_log::logInfo(std::string("Success: ") + (success ? "1" : "0"));
     cloth.printStretchStats();
     V_2d = cloth.getV2d();
 

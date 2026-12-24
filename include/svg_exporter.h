@@ -16,6 +16,7 @@
 #include <QIcon>
 #include "unit_scale.h"
 #include <param/stage_logger.h>
+#include <sstream>
 
 template <class TriMeshType>
 class SvgExporter
@@ -81,7 +82,7 @@ class SvgExporter
                 }while (PosF!=PosInit);
             }
         }
-        std::cout<<"Number Polylines:"<<outline2Vec.size()<<std::endl;
+        parafashion_log::logDebug("Number Polylines:" + std::to_string(outline2Vec.size()));
     }
 
     //    static vcg::Box2<ScalarType> GetBox(TriMeshType &mesh,
@@ -324,8 +325,12 @@ public:
         pp.width = std::ceil(TotalBBox.DimX() + 2.0f * margin);
         pp.height = std::ceil(TotalBBox.DimY() + 2.0f * margin);
 
-        std::cout << "SVG Canvas Width: " << pp.width << " mm, Height: " << pp.height
-                  << " mm (Margin: " << margin << " mm)" << std::endl;
+        {
+            std::ostringstream oss;
+            oss << "SVG Canvas Width: " << pp.width << " mm, Height: " << pp.height
+                << " mm (Margin: " << margin << " mm)";
+            parafashion_log::logInfo(oss.str());
+        }
 
 
         std::vector< std::vector< std::vector<Point2f> > > outline2VecVec(outline2Vec.size());
@@ -337,8 +342,9 @@ public:
 
         Outline2Dumper::dumpOutline2VecSVG(pathSVG,outline2VecVec,trVec,Label,trText,LabelRad,pp);
         if (!parafashion::fixSvgPhysicalDimensionsMm(pathSVG, pp.width, pp.height)) {
-            std::cerr << "Warning: failed to set physical mm dimensions in SVG header: "
-                      << pathSVG << std::endl;
+            parafashion_log::logWarn(
+                std::string("Warning: failed to set physical mm dimensions in SVG header: ") +
+                (pathSVG ? pathSVG : ""));
         }
 
         SVGTxt = QIcon(pathSVG).pixmap(QSize(4000,4000)).toImage();

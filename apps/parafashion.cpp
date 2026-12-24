@@ -230,8 +230,7 @@ int main(int argc, char *argv[])
     QWindow dummy;
     QString def_string = QString("GLOBAL fontscaling=%1").arg((int)dummy.devicePixelRatio());
     TwDefine(def_string.toStdString().c_str());
-    printf("%s\n",qPrintable(def_string));
-    fflush(stdout);
+    parafashion_log::logDebug(def_string.toStdString());
 
     // Set functions to handle string copy
     TwCopyCDStringToClientFunc(CopyCDStringToClient);
@@ -239,22 +238,24 @@ int main(int argc, char *argv[])
 
     if( !TwInit(TW_OPENGL, NULL) )
     {
-        fprintf(stderr, "AntTweakBar initialization failed: %s\n", TwGetLastError());
+        const char *tw_err = TwGetLastError();
+        parafashion_log::logError(
+            std::string("AntTweakBar initialization failed: ") + (tw_err ? tw_err : "unknown"));
         return 1;
     }
 
     pathDef=std::string(positional[0]);
-    std::cout <<"Loading Deformed Mesh "<< pathDef << std::endl;
+    parafashion_log::logInfo("Loading Deformed Mesh " + pathDef);
 
     if (positional.size()>1)
         pathRef=std::string(positional[1]);
     else pathRef = pathDef;
-    std::cout <<"Loading Reference Mesh "<< pathRef << std::endl;
+    parafashion_log::logInfo("Loading Reference Mesh " + pathRef);
 
     if (positional.size()>2)
     {
         pathFrames=std::string(positional[2]);
-        std::cout <<"Loading Frames "<< pathFrames << std::endl;
+        parafashion_log::logInfo("Loading Frames " + pathFrames);
     }
 
     MyGLWidget window;

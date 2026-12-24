@@ -66,14 +66,14 @@ bool ClothParametrize(TriMeshType &mesh,
     std::vector<std::vector<std::pair<int, int>>> vec_dart_duplicates;
     std::vector<int> vec_dart_tips;
     Eigen::MatrixXd V_uv=multiplePosesParam(vec_V_3d,F,error,vec_dart_duplicates,vec_dart_tips,success);
-    std::cout<<"Done MultiP"<<std::endl;
+    parafashion_log::logDebug("Done MultiP");
     //std::cout<<"Test there are :"<<mesh.vert[0].FramePos.size()<<" frames"<<std::endl;
     for (int i=0; i<(int)mesh.vert.size(); i++)
     {
         mesh.vert[i].T().P()[0] = V_uv(i,0);
         mesh.vert[i].T().P()[1] = V_uv(i,1);
     }
-    std::cout<<"Done Assign"<<std::endl;
+    parafashion_log::logDebug("Done Assign");
     if (success)
     {
         StretchU=std::vector<typename TriMeshType::ScalarType>(mesh.face.size(),0);
@@ -194,7 +194,8 @@ class Parametrizer
     {
 
 #ifdef MULTI_FRAME
-        std::cout<<"Test there are :"<<mesh.vert[0].FramePos.size()<<" frames"<<std::endl;
+        parafashion_log::logDebug(
+            "Test there are :" + std::to_string(mesh.vert[0].FramePos.size()) + " frames");
 #endif
         //deallocate
         for (size_t i=0;i<SubMeshes.size();i++)
@@ -396,7 +397,7 @@ public:
         //get Pos Seq
         std::vector<std::vector<PosType> > PosSeq;
         RetrievePosSeqFromSelEdges(mesh,PosSeq);
-        std::cout<<"There are "<<PosSeq.size()<<" seams"<<std::endl;
+        parafashion_log::logDebug("There are " + std::to_string(PosSeq.size()) + " seams");
 
         //        //find the darts
         //        std::vector<bool> VertIsDartTip;
@@ -682,7 +683,7 @@ public:
             }
 
 
-            std::cout<<"Global Param"<<std::endl;
+            parafashion_log::logInfo("Global Param");
             std::vector<Eigen::MatrixXd> vec_V_2d;
             finalParamMultiPatch(vec_V_3d, vec_F,vec_dart_duplicates,vec_dart_tips,seams,vec_V_2d);
 

@@ -4,6 +4,7 @@
 #include <vector>
 #include <vcg/space/index/grid_static_ptr.h>
 #include <vcg/complex/algorithms/closest.h>
+#include <param/stage_logger.h>
 
 #define ANISOTR_PERCENTILE 0.1
 
@@ -297,8 +298,8 @@ typename TriMeshType::CoordType AnimationManager<TriMeshType>::InterpolatePos(si
 
     if (IndexF>=animated_template_shape.face.size())
     {
-        std::cout<<"Size0:"<<IndexF<<std::endl;
-        std::cout<<"Size1:"<<animated_template_shape.face.size()<<std::endl;
+        parafashion_log::logError("Size0:" + std::to_string(IndexF));
+        parafashion_log::logError("Size1:" + std::to_string(animated_template_shape.face.size()));
         assert(0);
     }
     assert(IndexF<animated_template_shape.face.size());
@@ -552,7 +553,7 @@ bool AnimationManager<TriMeshType>::LoadPosFrames(const std::string &path)
 
     int NumFrames;
     fscanf(f,"%d\n",&NumFrames);
-    std::cout<<"There are Frames:"<<NumFrames<<std::endl;
+    parafashion_log::logInfo("There are Frames:" + std::to_string(NumFrames));
 
     PerFramePos.clear();
     PerFramePos.resize(NumFrames);
@@ -568,12 +569,12 @@ bool AnimationManager<TriMeshType>::LoadPosFrames(const std::string &path)
     }
     fclose(f);
 
-    std::cout<<"Initializing Per Frame Curvature"<<std::endl;
+    parafashion_log::logInfo("Initializing Per Frame Curvature");
     InitPerFrameCurvature();
-    std::cout<<"Done"<<std::endl;
-    std::cout<<"Initializing Per Frame Jacobian"<<std::endl;
+    parafashion_log::logInfo("Done");
+    parafashion_log::logInfo("Initializing Per Frame Jacobian");
     InitPerFrameJacobian();
-    std::cout<<"Done"<<std::endl;
+    parafashion_log::logInfo("Done");
     return true;
 }
 
