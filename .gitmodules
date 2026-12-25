@@ -18,7 +18,7 @@
 	url = https://github.com/tschw/AntTweakBar.git
 [submodule "lib/xfield_tracer"]
 	path = lib/xfield_tracer
-	url = https://github.com/nicopietroni/xfield_tracer
+	url = https://github.com/FireWolf-Log/xfield_tracer.git
 	branch = main
 [submodule "lib/garment-flattening"]
 	path = lib/garment-flattening
