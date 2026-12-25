@@ -260,7 +260,7 @@ For **each** phase (Phase 1 and Phase 2):
 |---|---|---|---|
 | **Phase 1** | Completed | `garment-flattening`: `b58d9e2`<br/>`parafashion`: `94e40ee`, `a5d480f` (review fixes) | **PASS_WITH_MINOR** → all 4 minor findings fixed in `a5d480f` and re-verified (**PASS**). C++14, C++11, and ASan+UBSan (`-Wall -Wextra -Werror`) all passed. |
 | **Phase 2** | Completed | `garment-flattening`: `6dce7e1`<br/>`parafashion`: `a2c3d8f` | **PASS** (zero blockers). C++14, C++11, ASan+UBSan `test_stage_logger`, and `test_unit_scale` all passed with `-Wall -Wextra -Werror`. |
-| **Phase 3 (`xfield_tracer`)** | Deferred | — | Intentionally deferred to a separate follow-up task. |
+| **Phase 3 (`xfield_tracer`)** | Deferred (Not Migrated) | — | Intentionally left untouched for now; `std::cout` logs are mostly gated behind `DebugMsg` (default `false` in normal runs), so console output is not flooded. |
 
 ### Detailed Record
 
@@ -285,11 +285,24 @@ For **each** phase (Phase 1 and Phase 2):
   - Migrated all active `std::cout`/`std::cerr`/`printf` calls in `apps/parafashion.cpp`, `apps/param.cpp`, `src/myglwidget.cpp`, `include/animation_manager.h`, `include/field_computation.h`, `include/parafashion.h`, `include/parametrizer.h`, and `include/svg_exporter.h` to `parafashion_log`.
   - Preserved documented exceptions only: data-file writers (`fprintf(F, ...)` in `src/myglwidget.cpp`), pre-init CLI argument errors / `Usage:` (`apps/parafashion.cpp`), and X11 lightweight file writer (`src/xerror_limiter.cpp`).
 
+#### Phase 3 (Deferred / Not Migrated) — `lib/xfield_tracer`
+- **Status**: `lib/xfield_tracer` has **not** been migrated to `spdlog` and is intentionally left untouched at this stage to avoid unnecessary large changes to the tracing library.
+- **Default Behavior (`DebugMsg` disabled by default)**:
+  - Although `lib/xfield_tracer/tracing/*.h` contains ~249 `std::cout` statements, nearly all of them are guarded behind `if (DebugMsg)` flags that default to `false` (e.g., `VertexFieldGraph::InitGraph(bool _DebugMsg=false)` and helpers in `graph_query.h` / `patch_manager.h`).
+  - Even where `PreProcessMesh(MeshType &mesh, bool DebugMsg=true)` defaults its parameter to `true`, `parafashion` explicitly invokes `PreProcessMesh(half_def_mesh, false)` (`include/parafashion.h:761,772`) and `VGraph.InitGraph(false)` / `DebugMSG = false`.
+- **Observed Runtime Output**:
+  - In a full interactive pipeline run on `data/wet/wet.obj` (`Symmetrize Deformed` → `Compute Field` → `Trace Paths` → `Parametrize Deformed` → `Color Patch`), `lib/xfield_tracer` did **not** flood the console: only **1 unguarded line** (`Retrieved 55 paths`, from `lib/xfield_tracer/tracing/patch_tracer.h:290`) was printed to `stdout`.
+  - Note: Any output from `lib/xfield_tracer` (including verbose logs if `DebugMsg` is manually turned on) goes directly to `stdout` without `StageLogger` timestamps or per-stage log file capture.
+- **When to Revisit**: Only schedule Phase 3 if `DebugMsg` needs to be enabled frequently during debugging or if strict zero-`stdout` `spdlog` uniformity across all submodules is later required.
+
 #### Verification Notes
-- Full CMake + Ninja build (Qt5, OpenGL, GLUT, BLAS/LAPACK, libigl, vcglib, AntTweakBar, spdlog/fmt; with `-DCMAKE_CXX_FLAGS="-include cstdint"` for GCC 13 compatibility with unmodified `lib/libigl`):
-  - Targets built cleanly (`[536/536]`): `test_stage_logger`, `test_unit_scale`, `woven_param`, `parafashion`, and `param`.
-  - `ctest -R "test_stage_logger|test_unit_scale" --output-on-failure`: **100% passed (2/2)**.
+- Full CMake + Ninja zero-flag builds (Qt5, OpenGL, GLUT, BLAS/LAPACK, libigl, vcglib, AntTweakBar, spdlog/fmt):
+  - **Native Ubuntu 24.04 (GCC 13)** clean build with nested `lib/garment-flattening/lib/json` deinitialized (`[538/538]`): `test_stage_logger`, `test_unit_scale`, `woven_param`, `parafashion`, and `param` built cleanly; `ctest -R "test_stage_logger|test_unit_scale" --output-on-failure` **passed (2/2)**.
+  - **Docker (`Dockerfile`, Ubuntu 22.04, GCC 11.4.0, pinned `libspdlog-dev=1:1.9.2+ds-0.2`, `libfmt-dev=8.1.1+ds1-2`)**: `docker build` succeeded with zero changes to `Dockerfile`/`docker-compose.yml`; in-container zero-flag CMake build, `ctest` (**2/2**), and CLI smoke tests all passed.
   - CLI smoke tests on built `parafashion` binary verified updated `Usage:`, missing-value guard (`--log-console-level`), and invalid-level rejection (`--log-file-level=bogus`).
+- **Live GUI interactive verification** (`Xvfb` + `xdotool` on `data/wet/wet.obj`):
+  - Main Qt5/OpenGL window launched cleanly and responded to clicking `Symmetrize Deformed` → `Compute Field` → `Trace Paths` → `Parametrize Deformed` → `Color Patch` with zero crashes.
+  - Verified lazy per-session log files (`<YYYYMMDD_HHMMSS>-runtime.log`, `<YYYYMMDD_HHMMSS>-tracing.log`, `<YYYYMMDD_HHMMSS>-parametrization.log`), uniform `[YYYY-MM-DD HH:MM:SS.mmm]` timestamps across `stderr` console (14 lines) and stage files (`Trace` preserved only in files), and `stdout` containing only the single unmigrated `xfield_tracer` line (`Retrieved 55 paths`).
 - Additional standalone compiler & sanitizer checks against `spdlog v1.9.2`:
   - `test_stage_logger` (C++14, C++11, and ASan+UBSan with `-Wall -Wextra -Werror -pthread`): **All stage_logger tests passed.**
   - `test_unit_scale` (C++11 / C++14 with `-Wall -Wextra -Werror`): **All unit_scale tests passed.**
