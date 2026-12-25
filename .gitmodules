@@ -19,6 +19,8 @@
 [submodule "lib/xfield_tracer"]
 	path = lib/xfield_tracer
 	url = https://github.com/nicopietroni/xfield_tracer
+	branch = main
 [submodule "lib/garment-flattening"]
 	path = lib/garment-flattening
 	url = https://github.com/FireWolf-Log/garment-flattening.git
+	branch = main
