@@ -1274,7 +1274,6 @@ void MyGLWidget::paintGL ()
     }
     if (hasDoubleClick)
     {
-        parafashion_log::logDebug("test");
         bool has_removed=GPath.GLRemovePathFromPoint(vcg::Point2i(PickX,PickY),
                                                      half_def_mesh.bbox.Diag()/10);
 
