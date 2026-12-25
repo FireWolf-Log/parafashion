@@ -12,6 +12,8 @@
 #include <param/multi_patch_param.h>
 #include <param/metrics.h>
 #include <param/multiple_poses_param.h>
+#include <param/stage_logger.h>
+#include <sstream>
 
 enum ParamMode{PMConformal,PMArap,PMCloth};
 
@@ -64,14 +66,14 @@ bool ClothParametrize(TriMeshType &mesh,
     std::vector<std::vector<std::pair<int, int>>> vec_dart_duplicates;
     std::vector<int> vec_dart_tips;
     Eigen::MatrixXd V_uv=multiplePosesParam(vec_V_3d,F,error,vec_dart_duplicates,vec_dart_tips,success);
-    std::cout<<"Done MultiP"<<std::endl;
+    parafashion_log::logDebug("Done MultiP");
     //std::cout<<"Test there are :"<<mesh.vert[0].FramePos.size()<<" frames"<<std::endl;
     for (int i=0; i<(int)mesh.vert.size(); i++)
     {
         mesh.vert[i].T().P()[0] = V_uv(i,0);
         mesh.vert[i].T().P()[1] = V_uv(i,1);
     }
-    std::cout<<"Done Assign"<<std::endl;
+    parafashion_log::logDebug("Done Assign");
     if (success)
     {
         StretchU=std::vector<typename TriMeshType::ScalarType>(mesh.face.size(),0);
@@ -192,7 +194,8 @@ class Parametrizer
     {
 
 #ifdef MULTI_FRAME
-        std::cout<<"Test there are :"<<mesh.vert[0].FramePos.size()<<" frames"<<std::endl;
+        parafashion_log::logDebug(
+            "Test there are :" + std::to_string(mesh.vert[0].FramePos.size()) + " frames");
 #endif
         //deallocate
         for (size_t i=0;i<SubMeshes.size();i++)
@@ -343,6 +346,7 @@ public:
 
     static void SetQasClothDistorsion(TriMeshType &mesh)
     {
+        parafashion_log::ScopedStage log_stage(parafashion_log::Stage::Parametrization);
         for (size_t i=0;i<mesh.face.size();i++)
         {
             Eigen::MatrixXd V_2d(3, 3);
@@ -366,8 +370,11 @@ public:
             measureStretchScore(V_2d,V_3d,F,stretch_u_vec,stretch_v_vec);
             ScalarType V0=stretch_u_vec(0);
             ScalarType V1=stretch_v_vec(0);
-            std::cout<<"V0"<<V0<<std::endl;
-            std::cout<<"V1"<<V1<<std::endl;
+            {
+                std::ostringstream oss;
+                oss << "V0" << V0 << "\nV1" << V1;
+                parafashion_log::logTrace(oss.str());
+            }
             if (fabs(V0)>fabs(V1))
                 mesh.face[i].Q()=V0;
             else
@@ -390,7 +397,7 @@ public:
         //get Pos Seq
         std::vector<std::vector<PosType> > PosSeq;
         RetrievePosSeqFromSelEdges(mesh,PosSeq);
-        std::cout<<"There are "<<PosSeq.size()<<" seams"<<std::endl;
+        parafashion_log::logDebug("There are " + std::to_string(PosSeq.size()) + " seams");
 
         //        //find the darts
         //        std::vector<bool> VertIsDartTip;
@@ -581,6 +588,7 @@ public:
                             bool continuity_darts,
                             ScalarType BorderPatch=0)
     {
+        parafashion_log::ScopedStage log_stage(parafashion_log::Stage::Parametrization);
         MergeAcrossBoundarySeams(mesh);
         //        std::vector<TriMeshType*> SubMeshes;
         std::vector<std::pair<int,int> > OriginalToSub;
@@ -675,7 +683,7 @@ public:
             }
 
 
-            std::cout<<"Global Param"<<std::endl;
+            parafashion_log::logInfo("Global Param");
             std::vector<Eigen::MatrixXd> vec_V_2d;
             finalParamMultiPatch(vec_V_3d, vec_F,vec_dart_duplicates,vec_dart_tips,seams,vec_V_2d);
 

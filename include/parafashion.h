@@ -8,6 +8,8 @@
 #include <tracing/mesh_type.h>
 #include "animation_manager.h"
 #include "vcg/complex/algorithms/parametrization/uv_utils.h"
+#include <param/stage_logger.h>
+#include <sstream>
 
 #include <vcg/complex/algorithms/isotropic_remeshing.h>
 #include <vcg/complex/algorithms/crease_cut.h>
@@ -200,7 +202,7 @@ void RemeshByDeci(TriMeshType &m,typename TriMeshType::ScalarType reduction=2)
 
     //DeciSession.SetTargetSimplices(target_faces);
     size_t targetV=m.vert.size()/reduction;
-    std::cout<<"Target:"<<targetV<<std::endl;
+    parafashion_log::logDebug("Target:" + std::to_string(targetV));
     //DeciSession.SetTargetVertices(targetV);
     m.UpdateAttributes();
     while(DeciSession.DoOptimization() && m.vn>targetV ){};
@@ -382,7 +384,7 @@ public:
                 #ifdef PRINT_PARAFASHION_TIMING
                 steady_clock::time_point post_param = steady_clock::now();
                 int param_time = duration_cast<microseconds>(post_param - pre_param).count();
-                std::cout << "Param time : " << param_time << " [µs]" << std::endl;
+                parafashion_log::logTrace("Param time : " + std::to_string(param_time) + " [µs]");
                 #endif
                 //if ((!success)||(DoSelfInt)) return 1000;
                 ScalarType A=0;
@@ -422,7 +424,7 @@ public:
                 #ifdef PRINT_PARAFASHION_TIMING
                 steady_clock::time_point post_param = steady_clock::now();
                 int param_time = duration_cast<microseconds>(post_param - pre_param).count();
-                std::cout << "Param time : " << param_time << " [µs]" << std::endl;
+                parafashion_log::logTrace("Param time : " + std::to_string(param_time) + " [µs]");
                 #endif
                 vcg::tri::Distortion<TraceMesh,false>::SetQasDistorsion(m,vcg::tri::Distortion<TraceMesh,false>::EdgeComprStretch);
                 ScalarType A=0;
@@ -431,7 +433,11 @@ public:
                     if (m.face[i].Q()<MinQ())A+=vcg::DoubleArea(m.face[i]);
                     if (m.face[i].Q()>MaxQ())A+=vcg::DoubleArea(m.face[i]);
                 }
-                std::cout<<"Area:"<<A<<std::endl;
+                {
+                    std::ostringstream oss;
+                    oss << "Area:" << A;
+                    parafashion_log::logTrace(oss.str());
+                }
                 return A;
             }
 
@@ -442,7 +448,7 @@ public:
 #ifdef PRINT_PARAFASHION_TIMING
                 steady_clock::time_point post_param = steady_clock::now();
                 int param_time = duration_cast<microseconds>(post_param - pre_param).count();
-                std::cout << "Param time : " << param_time << " [µs]" << std::endl;
+                parafashion_log::logTrace("Param time : " + std::to_string(param_time) + " [µs]");
 #endif
                 vcg::tri::Distortion<TraceMesh,false>::SetQasDistorsion(m,vcg::tri::Distortion<TraceMesh,false>::EdgeComprStretch);
                 ScalarType A=0;
@@ -557,6 +563,7 @@ public:
     void TracePatch(bool SaveStep=true,
                     bool DebugMSG=false)
     {
+        parafashion_log::ScopedStage log_stage(parafashion_log::Stage::Tracing);
         if (SaveStep)
         {
             deformed_mesh.Clear();
@@ -885,6 +892,7 @@ public:
 
     void DoParametrize()
     {
+        parafashion_log::ScopedStage log_stage(parafashion_log::Stage::Parametrization);
 
         Parametrizer<TriMeshType>::Parametrize(deformed_mesh,UVMode,
                                                SubMeshes, MeshToMesh,
@@ -917,8 +925,8 @@ public:
             std::string numPatch=std::to_string(i);
             std::string Name_3D_mesh=ProjPath+"patch_3D_"+numPatch+".obj";
             std::string Name_UV_mesh=ProjPath+"patch_UV_"+numPatch+".obj";
-            std::cout<<"Saving:"<<Name_3D_mesh.c_str()<<std::endl;
-            std::cout<<"Saving:"<<Name_UV_mesh.c_str()<<std::endl;
+            parafashion_log::logInfo("Saving:" + Name_3D_mesh);
+            parafashion_log::logInfo("Saving:" + Name_UV_mesh);
 
             TriMeshType curr_patch_3D,curr_patch_UV;
             PatchManager<TriMeshType>::GetMeshFromPatch(deformed_mesh,i,Partitions,curr_patch_3D,true);
@@ -947,6 +955,7 @@ public:
 
     void RemoveOnSymmetryPathIfPossible()
     {
+        parafashion_log::ScopedStage log_stage(parafashion_log::Stage::Tracing);
         //select along boders, so it is kept as new border when merged
         //std::set<std::pair<CoordType,CoordType> > BorderE;
         for (size_t i=0;i<deformed_mesh.face.size();i++)
@@ -1171,15 +1180,15 @@ public:
 
         //std::cout<<"Test 0 there are :"<<half_def_mesh.vert[0].FramePos.size()<<" frames"<<std::endl;
 #endif
-        std::cout<<"TRACING"<<std::endl;
+        parafashion_log::logInfo("TRACING");
         TracePatch(false,writeDebug);
 
-        std::cout<<"REMOVING SYMMETRY"<<std::endl;
+        parafashion_log::logInfo("REMOVING SYMMETRY");
         // Only attempt to remove seams along symmetry plane if the model is symmetric
         if (symmetric_model && remove_along_symmetry)
             RemoveOnSymmetryPathIfPossible();
 
-        std::cout<<"FINAL PARAMETRIZATION"<<std::endl;
+        parafashion_log::logInfo("FINAL PARAMETRIZATION");
         size_t t3=clock();
 #ifdef MULTI_FRAME
 
@@ -1220,14 +1229,19 @@ public:
         size_t t4=clock();
         if (writeTime)
         {
-            std::cout<<"Time Symmetrize:"<<(t1-t0)/(ScalarType)CLOCKS_PER_SEC<<std::endl;
-            std::cout<<"Time Field Computation:"<<(t2-t1)/(ScalarType)CLOCKS_PER_SEC<<std::endl;
-            std::cout<<"Time Patch Tracing:"<<(t3-t2)/(ScalarType)CLOCKS_PER_SEC<<std::endl;
-            std::cout<<"Time Parametrize:"<<(t4-t3)/(ScalarType)CLOCKS_PER_SEC<<std::endl;
+            auto logTime = [](const char *label, ScalarType sec) {
+                std::ostringstream oss;
+                oss << label << sec;
+                parafashion_log::logInfo(oss.str());
+            };
+            logTime("Time Symmetrize:", (t1-t0)/(ScalarType)CLOCKS_PER_SEC);
+            logTime("Time Field Computation:", (t2-t1)/(ScalarType)CLOCKS_PER_SEC);
+            logTime("Time Patch Tracing:", (t3-t2)/(ScalarType)CLOCKS_PER_SEC);
+            logTime("Time Parametrize:", (t4-t3)/(ScalarType)CLOCKS_PER_SEC);
         }
 
         #ifdef COUNT_PARAM_CALLS
-        std::cout << "#param calls: " << param_calls_count << std::endl;
+        parafashion_log::logInfo("#param calls: " + std::to_string(param_calls_count));
         #endif
     }
 

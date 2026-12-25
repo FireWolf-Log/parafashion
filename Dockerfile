@@ -54,6 +54,11 @@ RUN apt-get update && DEBIAN_FRONTEND=noninteractive apt-get install -y --no-ins
         fontconfig \
         fonts-dejavu-core \
         locales \
+        # --- Logging (pinned versions for Ubuntu 22.04 jammy) ---
+        libfmt8=8.1.1+ds1-2 \
+        libfmt-dev=8.1.1+ds1-2 \
+        libspdlog1=1:1.9.2+ds-0.2 \
+        libspdlog-dev=1:1.9.2+ds-0.2 \
     && locale-gen en_US.UTF-8 \
     && rm -rf /var/lib/apt/lists/*
 

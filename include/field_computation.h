@@ -15,6 +15,7 @@
 //#include <vcg/complex/algorithms/crease_cut.h>
 #include <vcg/complex/algorithms/parametrization/tangent_field_operators.h>
 #include <animation_manager.h>
+#include <param/stage_logger.h>
 
 enum FieldMode{FMBoundary,FMCurvature,FMCurvatureFrames,FMCurvatureOnly};
 
@@ -117,7 +118,7 @@ void FieldComputation<TriMeshType>::ComputeField(TriMeshType &mesh,
     {
         if (AManag.NumFrames()<2)
         {
-            std::cout<<"WARNING ONLY ONE FRAME DEFINED"<<std::endl;
+            parafashion_log::logWarn("WARNING ONLY ONE FRAME DEFINED");
             FMode=FMCurvature;
         }
         else
@@ -158,7 +159,7 @@ void FieldComputation<TriMeshType>::ComputeField(TriMeshType &mesh,
         }
     }
     if (DebugMsg)
-        std::cout<<"Added "<<NumFeatures<<" features"<<std::endl;
+        parafashion_log::logDebug("Added " + std::to_string(NumFeatures) + " features");
 
     FieldSmootherType::SmoothDirections(mesh,Param);
 

@@ -49,18 +49,29 @@ git submodule update --init --recursive
 
 ## BUILD
 
-The following packages are required: `qt5-default libqt5svg5-dev freeglut3-dev` (e.g. `sudo apt install ...` on Debian based systems).
+On Ubuntu 22.04 / 24.04 (matching [Dockerfile](Dockerfile)), install the required build packages:
 
+```bash
+sudo apt-get update && sudo apt-get install -y --no-install-recommends \
+  build-essential cmake ninja-build pkg-config git \
+  qtbase5-dev libqt5opengl5-dev libqt5svg5-dev \
+  freeglut3-dev libgl1-mesa-dev libglu1-mesa-dev \
+  libblas-dev liblapack-dev \
+  libx11-dev libxext-dev libxrandr-dev libxinerama-dev libxcursor-dev libxi-dev libxxf86vm-dev \
+  libspdlog-dev libfmt-dev
 ```
-mkdir build
-cd build
-cmake ..
-make -j parafashion
+
+Configure, build, and run unit tests (GCC 13+ `<cstdint>` compatibility with unmodified `lib/libigl` is handled automatically in `CMakeLists.txt`):
+
+```bash
+cmake -S . -B build -G Ninja -DCMAKE_BUILD_TYPE=Release
+cmake --build build --target parafashion test_stage_logger test_unit_scale
+ctest --test-dir build -R "test_stage_logger|test_unit_scale" --output-on-failure
 ```
 
 Then, simply run parafashion with an obj or ply mesh as command-line argument: 
-```
-./parafashion <Mesh>
+```bash
+./build/parafashion <Mesh>
 ```
 
 ## Getting Started / User Guide

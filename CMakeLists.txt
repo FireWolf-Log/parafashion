@@ -7,11 +7,19 @@ endif()
 
 SET(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -pthread")
 
+# GCC 13+ dropped transitive <cstdint> from standard headers, breaking unmodified
+# third-party lib/libigl (e.g. file_utils.h: uint8_t). Force-include <cstdint>
+# for C++ sources only (never C sources such as glew.c) without editing lib/libigl.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT CMAKE_CXX_FLAGS MATCHES "-include cstdint")
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -include cstdint")
+endif()
+
 option(IGL_STATIC_LIBRARY     "Use libIGL as static librarie" ON)
 
 find_package(OpenGL REQUIRED)
 find_package(GLUT REQUIRED)
 find_package(Qt5 COMPONENTS Widgets OpenGL Svg REQUIRED) # redundant with libigl ?
+find_package(spdlog REQUIRED)
 
 # glew
 add_definitions(-DGLEW_STATIC)
@@ -22,7 +30,11 @@ include_directories(lib/glew-cmake/include)
 
 if (NOT TARGET igl::core)
   add_subdirectory(lib/libigl)
-endif() 
+endif()
+if (NOT TARGET nlohmann_json)
+  add_subdirectory(lib/json)
+endif()
+include_directories(lib/json/include)
 add_subdirectory(lib/vcglib)
 add_subdirectory(lib/garment-flattening)
 add_subdirectory(lib/AntTweakBar)
@@ -30,11 +42,6 @@ include_directories(lib/vcglib)
 include_directories(lib/xfield_tracer)
 include_directories(lib/AntTweakBar/TweakBar/include)
 include_directories(lib/Clipper)
-
-if (NOT TARGET nlohmann_json)
-  add_subdirectory(lib/json)
-endif() 
-include_directories(lib/json/include)
 include_directories(lib/libigl/include)
 
 link_directories(AntTweakBar lib/AntTweakBar/lib)
@@ -84,3 +91,11 @@ add_test(NAME test_unit_scale COMMAND test_unit_scale)
 add_executable(test_svg_scale_match tests/test_svg_scale_match.cpp)
 target_include_directories(test_svg_scale_match PRIVATE include)
 add_test(NAME test_svg_scale_match COMMAND test_svg_scale_match WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+
+add_executable(test_stage_logger
+  tests/test_stage_logger.cpp
+  src/xerror_limiter.cpp
+  lib/garment-flattening/src/param/stage_logger.cpp)
+target_include_directories(test_stage_logger PRIVATE include lib/garment-flattening/include)
+target_link_libraries(test_stage_logger PRIVATE spdlog::spdlog ${CMAKE_DL_LIBS})
+add_test(NAME test_stage_logger COMMAND test_stage_logger)

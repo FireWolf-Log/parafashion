@@ -40,7 +40,8 @@
 
 #include <GL/glew.h>
 #include <QMouseEvent>
-#include <chrono>
+#include <param/stage_logger.h>
+#include <sstream>
 
 #include <math.h>
 #include <tracing/GL_mesh_drawing.h>
@@ -377,8 +378,13 @@ void DoColorByDistortion()
 
     //copy per vertex
     std::pair<ScalarType,ScalarType> test=vcg::tri::Stat<TraceMesh>::ComputePerFaceQualityMinMax(deformed_mesh);
-    std::cout<<"MinV:"<<test.first<<std::endl;
-    std::cout<<"MaxV:"<<test.second<<std::endl;
+    {
+        std::ostringstream oss_min, oss_max;
+        oss_min << "MinV:" << test.first;
+        oss_max << "MaxV:" << test.second;
+        parafashion_log::logDebug(oss_min.str());
+        parafashion_log::logDebug(oss_max.str());
+    }
     vcg::tri::UpdateQuality<TraceMesh>::VertexFromFace(deformed_mesh);
 
     //    //clamp
@@ -453,7 +459,8 @@ void DoSymmetrize()
     // Skip manual symmetrization if the model is explicitly set as asymmetric
     if (!PFashion.symmetric_model)
     {
-        std::cout << "Model is set as asymmetric ('Symmetric Model' is disabled). Skipping symmetrization." << std::endl;
+        parafashion_log::logInfo(
+            "Model is set as asymmetric ('Symmetric Model' is disabled). Skipping symmetrization.");
         return;
     }
     PFashion.MakeMeshSymmetric(GPath.PickedPoints);
@@ -519,9 +526,13 @@ void DoGenerateSVG(std::string ProjM)
     std::string pathPatchPNG=ProjM;
     pathPatchPNG=ProjM+"_patch.png";
     float scale = parafashion::unitToMillimetersScale(modelUnit);
-    std::cout << "Exporting SVG with model unit: "
-              << parafashion::modelUnitLabel(modelUnit)
-              << " (scale to mm: " << scale << ")" << std::endl;
+    {
+        std::ostringstream oss;
+        oss << "Exporting SVG with model unit: "
+            << parafashion::modelUnitLabel(modelUnit)
+            << " (scale to mm: " << scale << ")";
+        parafashion_log::logInfo(oss.str());
+    }
 
     SvgExporter<TraceMesh>::ExportUVPolyline(deformed_mesh,
                                              pathPatch.c_str(),
@@ -655,7 +666,7 @@ void TW_CALL RemoveAlongSymmetryLine(void *)
     }
     else
     {
-        std::cout << "Model is set as asymmetric. No symmetry line to remove." << std::endl;
+        parafashion_log::logInfo("Model is set as asymmetric. No symmetry line to remove.");
     }
 
 }
@@ -922,27 +933,35 @@ MyGLWidget::MyGLWidget(QWidget *parent)
     //bool Loaded=LoadTriMesh(deformed_mesh,pathDef.c_str());
     if (!Loaded)
     {
-        std::cout<<"Error Loading Mesh"<<std::endl;
+        parafashion_log::logError("Error Loading Mesh");
         exit(0);
     }
-    std::cout<<"Loaded "<<deformed_mesh.face.size()<<" faces of deformed mesh "<<std::endl;
-    std::cout<<"Loaded "<<deformed_mesh.vert.size()<<" vertices of deformed mesh  "<<std::endl;
+    parafashion_log::logInfo(
+        "Loaded " + std::to_string(deformed_mesh.face.size()) + " faces of deformed mesh ");
+    parafashion_log::logInfo(
+        "Loaded " + std::to_string(deformed_mesh.vert.size()) + " vertices of deformed mesh  ");
     deformed_mesh.UpdateAttributes();
-    std::cout << "Deformed mesh bbox size: ("
-              << deformed_mesh.bbox.DimX() << ", "
-              << deformed_mesh.bbox.DimY() << ", "
-              << deformed_mesh.bbox.DimZ() << "), diag="
-              << deformed_mesh.bbox.Diag() << std::endl;
+    {
+        std::ostringstream oss;
+        oss << "Deformed mesh bbox size: ("
+            << deformed_mesh.bbox.DimX() << ", "
+            << deformed_mesh.bbox.DimY() << ", "
+            << deformed_mesh.bbox.DimZ() << "), diag="
+            << deformed_mesh.bbox.Diag();
+        parafashion_log::logInfo(oss.str());
+    }
 
     Loaded=reference_mesh.LoadMesh(pathRef.c_str());
     //Loaded=LoadTriMesh(reference_mesh,pathRef.c_str());
     if (!Loaded)
     {
-        std::cout<<"Error Loading Mesh"<<std::endl;
+        parafashion_log::logError("Error Loading Mesh");
         exit(0);
     }
-    std::cout<<"Loaded "<<reference_mesh.face.size()<<" faces of reference mesh "<<std::endl;
-    std::cout<<"Loaded "<<reference_mesh.vert.size()<<" vertices of reference mesh  "<<std::endl;
+    parafashion_log::logInfo(
+        "Loaded " + std::to_string(reference_mesh.face.size()) + " faces of reference mesh ");
+    parafashion_log::logInfo(
+        "Loaded " + std::to_string(reference_mesh.vert.size()) + " vertices of reference mesh  ");
     reference_mesh.UpdateAttributes();
 
     CenterRef=reference_mesh.MoveCenterOnZero();
@@ -958,7 +977,7 @@ MyGLWidget::MyGLWidget(QWidget *parent)
     txt_image=pathTxt.empty() ? QImage() : QImage(QString::fromStdString(pathTxt));
     HasTxt=(!txt_image.isNull());
     if (HasTxt)
-        std::cout<<"Texture Loaded "<<pathTxt<<std::endl;
+        parafashion_log::logInfo("Texture Loaded " + pathTxt);
 
     hasFrames=false;
     hasDoubleClick=false;
@@ -966,16 +985,16 @@ MyGLWidget::MyGLWidget(QWidget *parent)
     if (pathFrames!=std::string(""))
     {
         AManager.Init();
-        std::cout<<"Loading Frames"<<std::endl;
+        parafashion_log::logInfo("Loading Frames");
         hasFrames=AManager.LoadPosFrames(pathFrames.c_str());
         if (hasFrames)
-            std::cout<<"Frames Loaded Successfully"<<std::endl;
+            parafashion_log::logInfo("Frames Loaded Successfully");
         else
         {
-            std::cout<<"Error Loading Frames"<<std::endl;
+            parafashion_log::logError("Error Loading Frames");
             exit(0);
         }
-        std::cout<<"Update X Frames curvature and stretch"<<std::endl;
+        parafashion_log::logInfo("Update X Frames curvature and stretch");
         //AManager.UpdateCurvatureAndStretch();
     }
 
@@ -1255,13 +1274,12 @@ void MyGLWidget::paintGL ()
     }
     if (hasDoubleClick)
     {
-        std::cout<<"test"<<std::endl;
         bool has_removed=GPath.GLRemovePathFromPoint(vcg::Point2i(PickX,PickY),
                                                      half_def_mesh.bbox.Diag()/10);
 
         if (has_removed)
         {
-            std::cout<<"removed"<<std::endl;
+            parafashion_log::logDebug("removed");
             DoBatchProcess();
         }
 
@@ -1293,51 +1311,33 @@ void MyGLWidget::paintGL ()
 
     GLenum glErr = glGetError();
     if (glErr != GL_NO_ERROR) {
-        static GLenum lastGlErr = GL_NO_ERROR;
-        static auto lastPrintTime = std::chrono::steady_clock::time_point{};
-        static int suppressedCount = 0;
-
-        auto now = std::chrono::steady_clock::now();
-        auto elapsed = std::chrono::duration_cast<std::chrono::seconds>(now - lastPrintTime).count();
-
-        if (glErr != lastGlErr || elapsed >= 5) {
-            const char* errStr = "Unknown Error";
-            switch(glErr) {
-            case GL_INVALID_ENUM :
-                errStr = "Invalid Enum";
-                break;
-            case GL_INVALID_VALUE :
-                errStr = "Invalid Value";
-                break;
-            case GL_INVALID_OPERATION :
-                errStr = "Invalid Operation";
-                break;
-            case GL_INVALID_FRAMEBUFFER_OPERATION :
-                errStr = "Invalid FB Operation";
-                break;
-            case GL_OUT_OF_MEMORY :
-                errStr = "Out of Memory";
-                break;
-            case GL_STACK_UNDERFLOW :
-                errStr = "Stuck Underflow";
-                break;
-            case GL_STACK_OVERFLOW :
-                errStr = "Stuck Overflow";
-                break;
-            }
-
-            if (suppressedCount > 0 && glErr == lastGlErr) {
-                std::cout << errStr << " (repeated " << suppressedCount << " times)" << std::endl;
-            } else {
-                std::cout << errStr << std::endl;
-            }
-
-            lastGlErr = glErr;
-            lastPrintTime = now;
-            suppressedCount = 0;
-        } else {
-            suppressedCount++;
+        parafashion_log::RateLimitKey key = parafashion_log::RateLimitKey::GlUnknownError;
+        switch(glErr) {
+        case GL_INVALID_ENUM :
+            key = parafashion_log::RateLimitKey::GlInvalidEnum;
+            break;
+        case GL_INVALID_VALUE :
+            key = parafashion_log::RateLimitKey::GlInvalidValue;
+            break;
+        case GL_INVALID_OPERATION :
+            key = parafashion_log::RateLimitKey::GlInvalidOperation;
+            break;
+        case GL_INVALID_FRAMEBUFFER_OPERATION :
+            key = parafashion_log::RateLimitKey::GlInvalidFramebufferOperation;
+            break;
+        case GL_OUT_OF_MEMORY :
+            key = parafashion_log::RateLimitKey::GlOutOfMemory;
+            break;
+        case GL_STACK_UNDERFLOW :
+            key = parafashion_log::RateLimitKey::GlStackUnderflow;
+            break;
+        case GL_STACK_OVERFLOW :
+            key = parafashion_log::RateLimitKey::GlStackOverflow;
+            break;
+        default:
+            break;
         }
+        parafashion_log::logRateLimited(key);
     }
 
     //assert(glGetError()==GL_NO_ERROR);
