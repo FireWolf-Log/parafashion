@@ -7,6 +7,13 @@ endif()
 
 SET(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -pthread")
 
+# GCC 13+ dropped transitive <cstdint> from standard headers, breaking unmodified
+# third-party lib/libigl (e.g. file_utils.h: uint8_t). Force-include <cstdint>
+# for C++ sources only (never C sources such as glew.c) without editing lib/libigl.
+if(CMAKE_CXX_COMPILER_ID MATCHES "GNU|Clang" AND NOT CMAKE_CXX_FLAGS MATCHES "-include cstdint")
+  set(CMAKE_CXX_FLAGS "${CMAKE_CXX_FLAGS} -include cstdint")
+endif()
+
 option(IGL_STATIC_LIBRARY     "Use libIGL as static librarie" ON)
 
 find_package(OpenGL REQUIRED)
@@ -23,7 +30,11 @@ include_directories(lib/glew-cmake/include)
 
 if (NOT TARGET igl::core)
   add_subdirectory(lib/libigl)
-endif() 
+endif()
+if (NOT TARGET nlohmann_json)
+  add_subdirectory(lib/json)
+endif()
+include_directories(lib/json/include)
 add_subdirectory(lib/vcglib)
 add_subdirectory(lib/garment-flattening)
 add_subdirectory(lib/AntTweakBar)
@@ -31,11 +42,6 @@ include_directories(lib/vcglib)
 include_directories(lib/xfield_tracer)
 include_directories(lib/AntTweakBar/TweakBar/include)
 include_directories(lib/Clipper)
-
-if (NOT TARGET nlohmann_json)
-  add_subdirectory(lib/json)
-endif() 
-include_directories(lib/json/include)
 include_directories(lib/libigl/include)
 
 link_directories(AntTweakBar lib/AntTweakBar/lib)

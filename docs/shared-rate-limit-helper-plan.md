@@ -294,3 +294,14 @@ For **each** phase (Phase 1 and Phase 2):
   - `test_stage_logger` (C++14, C++11, and ASan+UBSan with `-Wall -Wextra -Werror -pthread`): **All stage_logger tests passed.**
   - `test_unit_scale` (C++11 / C++14 with `-Wall -Wextra -Werror`): **All unit_scale tests passed.**
   - Header hygiene & raw-print audit: zero `<spdlog/...>` includes in `rate_limiter.h`, `stage_logger.h`, `xerror_limiter.h`, `xerror_limiter.cpp`; zero `logFileOnly` references in code; zero stray raw console prints in migrated scopes.
+
+#### Build Reproducibility & Eliminated Workarounds
+To guarantee reproducible builds across Ubuntu 22.04 (Docker / GCC 11) and Ubuntu 24.04+ (GCC 13+) with zero manual CLI flags and zero edits to third-party libraries under `lib/`:
+1. **GCC 13+ `<cstdint>` compatibility in CMake** (`CMakeLists.txt` & `lib/garment-flattening/CMakeLists.txt`):
+   - Automatically appends `-include cstdint` to `CMAKE_CXX_FLAGS` on GNU/Clang compilers (C++ sources only, leaving C sources such as `lib/glew-cmake/src/glew.c` untouched) so unmodified `lib/libigl/include/igl/file_utils.{h,cpp}` compiles cleanly without manual `-DCMAKE_CXX_FLAGS`.
+2. **`lib/json` subdirectory ordering** (`CMakeLists.txt`):
+   - Moved `if (NOT TARGET nlohmann_json) add_subdirectory(lib/json) endif()` **before** `add_subdirectory(lib/garment-flattening)` so `garment-flattening` reuses the top-level `nlohmann_json` target instead of requiring a duplicate nested `lib/garment-flattening/lib/json` submodule checkout.
+3. **Ubuntu 22.04 / 24.04 prerequisites documented** (`README.md`):
+   - Replaced obsolete `qt5-default` with the full `apt-get` dependency list (Qt5 Widgets/OpenGL/Svg, OpenGL/GLUT, BLAS/LAPACK, X11 headers, `libspdlog-dev`, `libfmt-dev`) and standard `cmake` / `ctest` commands.
+4. **Submodule push ordering**:
+   - Always push `FireWolf-Log/garment-flattening` before pushing `FireWolf-Log/parafashion` so the `lib/garment-flattening` gitlink commit is resolvable on fresh clones.
