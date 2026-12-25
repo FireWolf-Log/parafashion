@@ -1,5 +1,7 @@
 # Unified spdlog, Rate-Limit & Session-Timestamped Logging Plan
 
+> **Status:** **Phase 1: Done** | **Phase 2: Done** | **Phase 3 (`xfield_tracer`): Pending (deferred — no need to implement now)**
+
 ## Goal Description
 
 Consolidate logging across `parafashion` and `lib/garment-flattening` into a single, predictable architecture.
@@ -61,11 +63,11 @@ flowchart TD
 
 ## Phased Execution Roadmap
 
-| Phase | Scope | Planned Commits | Mandatory Gate |
-|---|---|---|---|
-| **Phase 1** | Core architecture, session filename format, uniform sink timestamps, `Debug`/`Trace` defaults, GL → `RateLimitKey`, X11 dedicated `<yyyymmdd_HHMMSS>-X11.log` writer (no rate limit), `logFileOnly` → `logTrace`, CLI level flags, unit tests | 1. `garment-flattening`: shared formatter & timestamp/path helpers, session filenames, uniform timestamps, `Debug` console default, `Gl*` `RateLimitKey`, `logFileOnly` → `logTrace`<br/>2. `parafashion`: update `myglwidget.cpp`, `xerror_limiter.cpp`, `apps/parafashion.cpp`, `logFileOnly` → `logTrace`, tests, submodule pointer | Independent Agent **Code Review + Build & Unit Tests** |
-| **Phase 2** | Unified `spdlog` migration of remaining raw `std::cout` / `std::cerr` / `printf` across `garment-flattening` and `parafashion` | 1. `garment-flattening`: migrate `src/param/*.cpp`, `include/param/export_pattern.h` (and utility/app files)<br/>2. `parafashion`: migrate `apps/`, `src/myglwidget.cpp` (preserving data-file `fprintf(F, ...)`), `include/*.h`, submodule pointer | Independent Agent **Code Review + Build & Unit Tests** |
-| **Deferred (Future)** | `xfield_tracer` (`tracing/*.h`, ~249 `std::cout` calls) | Handled in a separate follow-up task | — |
+| Phase | Status | Scope | Planned Commits | Mandatory Gate |
+|---|---|---|---|---|
+| **Phase 1** | **Done** | Core architecture, session filename format, uniform sink timestamps, `Debug`/`Trace` defaults, GL → `RateLimitKey`, X11 dedicated `<yyyymmdd_HHMMSS>-X11.log` writer (no rate limit), `logFileOnly` → `logTrace`, CLI level flags, unit tests | 1. `garment-flattening`: shared formatter & timestamp/path helpers, session filenames, uniform timestamps, `Debug` console default, `Gl*` `RateLimitKey`, `logFileOnly` → `logTrace`<br/>2. `parafashion`: update `myglwidget.cpp`, `xerror_limiter.cpp`, `apps/parafashion.cpp`, `logFileOnly` → `logTrace`, tests, submodule pointer | Independent Agent **Code Review + Build & Unit Tests** |
+| **Phase 2** | **Done** | Unified `spdlog` migration of remaining raw `std::cout` / `std::cerr` / `printf` across `garment-flattening` and `parafashion` | 1. `garment-flattening`: migrate `src/param/*.cpp`, `include/param/export_pattern.h` (and utility/app files)<br/>2. `parafashion`: migrate `apps/`, `src/myglwidget.cpp` (preserving data-file `fprintf(F, ...)`), `include/*.h`, submodule pointer | Independent Agent **Code Review + Build & Unit Tests** |
+| **Phase 3 (Deferred)** | **Pending** | `xfield_tracer` (`tracing/*.h`, ~249 `std::cout` calls) — not needed to implement now | Handled in a separate follow-up task | — |
 
 ---
 
