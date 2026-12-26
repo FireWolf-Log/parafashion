@@ -133,7 +133,7 @@ static void RefreshSourceUVs()
     {
         sourceUVs = parafashion_tex::projectSourceUVs(textureSource, deformed_mesh);
         if (sourceUVs.empty())
-            std::cerr << "Could not map the source texture to the processed mesh." << std::endl;
+            parafashion_log::logWarn("Could not map the source texture to the processed mesh.");
     }
 }
 

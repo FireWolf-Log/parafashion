@@ -10,6 +10,7 @@
 #include <cmath>
 #include <cstring>
 #include <iostream>
+#include <memory>
 #include <stdexcept>
 #include <string>
 #include <vector>
@@ -18,21 +19,203 @@ namespace {
 
 int g_failures = 0;
 
+struct TestConfig {
+    std::string orientationTexture;
+    double vSample = 0.57;
+    std::string txtPriorityMesh;
+    std::string mtlFallbackMesh;
+    std::string mtlExpectedTex;
+    std::string plyMesh;
+    std::string untexturedMesh;
+    bool showHelp = false;
+};
+
+void printUsage(const char *prog)
+{
+    std::cout
+        << "Usage: " << prog << " [options]\n"
+        << "Options (all file paths are optional; omitted paths use auto-generated temp fixtures):\n"
+        << "  --orientation-texture <path>  Asymmetric texture image for UV vertical-flip check\n"
+        << "  --v-sample <0..1>             V coordinate to sample in orientation check (default: 0.57)\n"
+        << "  --txt-priority-mesh <path>    Mesh in a dir containing both txt.png and MTL\n"
+        << "  --mtl-fallback-mesh <path>    OBJ mesh without txt.png resolving via MTL map_Kd\n"
+        << "  --mtl-expected-tex <name>     Expected texture filename for --mtl-fallback-mesh\n"
+        << "  --ply-mesh <path>             PLY mesh with sibling txt.png\n"
+        << "  --untextured-mesh <path>      Mesh with neither txt.png nor MTL\n"
+        << "  -h, --help                    Show this help message\n";
+}
+
+bool parseArgs(int argc, char **argv, TestConfig &cfg)
+{
+    auto requireValue = [&](int &i, const char *flag, std::string &out) -> bool {
+        if (i + 1 >= argc) {
+            std::cerr << "Missing value for option: " << flag << std::endl;
+            return false;
+        }
+        out = argv[++i];
+        return true;
+    };
+
+    for (int i = 1; i < argc; ++i) {
+        const std::string arg = argv[i];
+        if (arg == "-h" || arg == "--help") {
+            cfg.showHelp = true;
+            return true;
+        } else if (arg == "--orientation-texture") {
+            if (!requireValue(i, "--orientation-texture", cfg.orientationTexture)) return false;
+        } else if (arg == "--v-sample") {
+            std::string val;
+            if (!requireValue(i, "--v-sample", val)) return false;
+            try {
+                cfg.vSample = std::stod(val);
+            } catch (const std::exception &) {
+                std::cerr << "Invalid numeric value for --v-sample: " << val << std::endl;
+                return false;
+            }
+            if (!(cfg.vSample > 0.0 && cfg.vSample < 1.0)) {
+                std::cerr << "--v-sample must be strictly between 0 and 1, got: " << val << std::endl;
+                return false;
+            }
+        } else if (arg == "--txt-priority-mesh") {
+            if (!requireValue(i, "--txt-priority-mesh", cfg.txtPriorityMesh)) return false;
+        } else if (arg == "--mtl-fallback-mesh") {
+            if (!requireValue(i, "--mtl-fallback-mesh", cfg.mtlFallbackMesh)) return false;
+        } else if (arg == "--mtl-expected-tex") {
+            if (!requireValue(i, "--mtl-expected-tex", cfg.mtlExpectedTex)) return false;
+        } else if (arg == "--ply-mesh") {
+            if (!requireValue(i, "--ply-mesh", cfg.plyMesh)) return false;
+        } else if (arg == "--untextured-mesh") {
+            if (!requireValue(i, "--untextured-mesh", cfg.untexturedMesh)) return false;
+        } else {
+            std::cerr << "Unknown option: " << arg << std::endl;
+            return false;
+        }
+    }
+    return true;
+}
+
 void reportFailure(const char *testName, int line, const std::string &msg)
 {
     std::cerr << "[FAIL] " << testName << " (line " << line << "): " << msg << std::endl;
     ++g_failures;
 }
 
-#define EXPECT_TRUE(cond, msg)                                                  \
-    do {                                                                        \
-        if (!(cond)) {                                                          \
-            reportFailure(__func__, __LINE__, (msg));                           \
-            return;                                                             \
-        }                                                                       \
-    } while (0)
+QImage makeAsymmetricRgbTexture(int w, int h)
+{
+    QImage img(w, h, QImage::Format_RGB888);
+    for (int y = 0; y < h; ++y) {
+        for (int x = 0; x < w; ++x) {
+            if (y < h / 2) {
+                const int r = 200 + (55 * (h / 2 - y)) / (h / 2);
+                const int g = 30 + (180 * x) / (w - 1);
+                const int b = 25;
+                img.setPixelColor(x, y, QColor(r, g, b));
+            } else {
+                const int r = 25;
+                const int g = 30 + (180 * x) / (w - 1);
+                const int b = 190 + (65 * (y - h / 2)) / (h - h / 2);
+                img.setPixelColor(x, y, QColor(r, g, b));
+            }
+        }
+    }
+    return img;
+}
 
-bool test_vertical_orientation_bottom_up()
+bool writeTextFile(const QString &path, const QByteArray &content)
+{
+    QFile file(path);
+    if (!file.open(QIODevice::WriteOnly)) {
+        return false;
+    }
+    return file.write(content) == content.size();
+}
+
+// Populates any omitted CLI paths with self-contained temporary fixtures so the test
+// binary can run either with explicit external paths or standalone with zero arguments.
+bool populateFallbackFixtures(TestConfig &cfg, std::unique_ptr<QTemporaryDir> &tempRoot)
+{
+    const bool needsAnyFallback = cfg.orientationTexture.empty() ||
+                                  cfg.txtPriorityMesh.empty() ||
+                                  cfg.mtlFallbackMesh.empty() ||
+                                  cfg.plyMesh.empty() ||
+                                  cfg.untexturedMesh.empty();
+    if (!needsAnyFallback) {
+        return true;
+    }
+
+    tempRoot.reset(new QTemporaryDir());
+    if (!tempRoot->isValid()) {
+        std::cerr << "Failed to create QTemporaryDir for generated fallback fixtures" << std::endl;
+        return false;
+    }
+
+    const QDir root(tempRoot->path());
+
+    if (cfg.orientationTexture.empty()) {
+        const QString texPath = root.filePath("generated_orientation_txt.png");
+        if (!makeAsymmetricRgbTexture(64, 64).save(texPath, "PNG")) {
+            std::cerr << "Failed to save generated orientation texture" << std::endl;
+            return false;
+        }
+        cfg.orientationTexture = texPath.toStdString();
+    }
+
+    if (cfg.txtPriorityMesh.empty()) {
+        root.mkpath("txt_priority");
+        const QDir dir(root.filePath("txt_priority"));
+        if (!makeAsymmetricRgbTexture(32, 32).save(dir.filePath("txt.png"), "PNG") ||
+            !makeAsymmetricRgbTexture(16, 16).save(dir.filePath("mtl_diffuse.png"), "PNG") ||
+            !writeTextFile(dir.filePath("mesh.mtl"), "newmtl M0\nmap_Kd mtl_diffuse.png\n") ||
+            !writeTextFile(dir.filePath("mesh.obj"), "mtllib mesh.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")) {
+            std::cerr << "Failed to generate txt-priority fixture" << std::endl;
+            return false;
+        }
+        cfg.txtPriorityMesh = dir.filePath("mesh.obj").toStdString();
+    }
+
+    if (cfg.mtlFallbackMesh.empty()) {
+        root.mkpath("mtl_fallback");
+        const QDir dir(root.filePath("mtl_fallback"));
+        if (!makeAsymmetricRgbTexture(32, 32).save(dir.filePath("diffuse.png"), "PNG") ||
+            !writeTextFile(dir.filePath("mesh.mtl"), "newmtl M0\nmap_Kd diffuse.png\n") ||
+            !writeTextFile(dir.filePath("mesh.obj"), "mtllib mesh.mtl\nv 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")) {
+            std::cerr << "Failed to generate mtl-fallback fixture" << std::endl;
+            return false;
+        }
+        cfg.mtlFallbackMesh = dir.filePath("mesh.obj").toStdString();
+        if (cfg.mtlExpectedTex.empty()) {
+            cfg.mtlExpectedTex = "diffuse.png";
+        }
+    }
+
+    if (cfg.plyMesh.empty()) {
+        root.mkpath("ply_fixture");
+        const QDir dir(root.filePath("ply_fixture"));
+        if (!makeAsymmetricRgbTexture(16, 16).save(dir.filePath("txt.png"), "PNG") ||
+            !writeTextFile(dir.filePath("mesh.ply"),
+                           "ply\nformat ascii 1.0\nelement vertex 3\n"
+                           "property float x\nproperty float y\nproperty float z\n"
+                           "end_header\n0 0 0\n1 0 0\n0 1 0\n")) {
+            std::cerr << "Failed to generate ply fixture" << std::endl;
+            return false;
+        }
+        cfg.plyMesh = dir.filePath("mesh.ply").toStdString();
+    }
+
+    if (cfg.untexturedMesh.empty()) {
+        root.mkpath("untextured_fixture");
+        const QDir dir(root.filePath("untextured_fixture"));
+        if (!writeTextFile(dir.filePath("mesh.obj"), "v 0 0 0\nv 1 0 0\nv 0 1 0\nf 1 2 3\n")) {
+            std::cerr << "Failed to generate untextured fixture" << std::endl;
+            return false;
+        }
+        cfg.untexturedMesh = dir.filePath("mesh.obj").toStdString();
+    }
+
+    return true;
+}
+
+bool test_vertical_orientation_bottom_up(const TestConfig &)
 {
     const int before = g_failures;
 
@@ -86,32 +269,34 @@ bool test_vertical_orientation_bottom_up()
     return g_failures == before;
 }
 
-bool test_dataset_human_body_chest_uv_not_inverted()
+bool test_texture_sample_v_not_inverted(const TestConfig &cfg)
 {
     const int before = g_failures;
 
-    const QImage src("data/test_human_body/txt.png");
+    const QImage src(QString::fromStdString(cfg.orientationTexture));
     if (src.isNull()) {
-        reportFailure(__func__, __LINE__, "Failed to load data/test_human_body/txt.png");
+        reportFailure(__func__, __LINE__,
+                      "Failed to load orientation texture: " + cfg.orientationTexture);
         return false;
     }
 
     const QImage glImg = parafashion_tex::prepareTextureForGL(src);
     if (glImg.isNull()) {
-        reportFailure(__func__, __LINE__, "prepareTextureForGL returned null on txt.png");
+        reportFailure(__func__, __LINE__,
+                      "prepareTextureForGL returned null on: " + cfg.orientationTexture);
         return false;
     }
 
     const int W = src.width();
     const int H = src.height();
-    // Male_T-Shirt.obj chest UV is around v = 0.57 (bottom-up Wavefront OBJ convention).
-    const double vChest = 0.57;
-    const int glRow = static_cast<int>(std::lround(vChest * (H - 1)));
-    const int expectedQtRow = static_cast<int>(std::lround((1.0 - vChest) * (H - 1)));
+    // Bottom-up Wavefront OBJ UV convention: GL row at v maps to Qt row at (1 - v).
+    const double vSample = cfg.vSample;
+    const int glRow = static_cast<int>(std::lround(vSample * (H - 1)));
+    const int expectedQtRow = static_cast<int>(std::lround((1.0 - vSample) * (H - 1)));
     const int invertedQtRow = glRow;
 
     if (glImg.bytesPerLine() != W * 4) {
-        reportFailure(__func__, __LINE__, "txt.png GL buffer bytesPerLine != width * 4");
+        reportFailure(__func__, __LINE__, "GL buffer bytesPerLine != width * 4");
         return false;
     }
 
@@ -144,15 +329,17 @@ bool test_dataset_human_body_chest_uv_not_inverted()
     }
 
     if (differingSrcCols == 0) {
-        reportFailure(__func__, __LINE__, "Sanity check failed: chest and belly rows identical");
+        reportFailure(__func__, __LINE__,
+                      "Sanity check failed: mirrored rows are identical in " +
+                          cfg.orientationTexture + " at v=" + std::to_string(vSample));
     }
     if (mismatchedCols > 0) {
         reportFailure(__func__, __LINE__,
-                      "Sampling v=0.57 (GL row " + std::to_string(glRow) + ") mismatched Qt row " +
-                          std::to_string(expectedQtRow) + " at " + std::to_string(mismatchedCols) +
-                          "/" + std::to_string(W) + " pixels (first at x=" +
-                          std::to_string(firstMismatchX) + ": expected RGBA=(" +
-                          std::to_string(firstExpected.red()) + "," +
+                      "Sampling v=" + std::to_string(vSample) + " (GL row " + std::to_string(glRow) +
+                          ") mismatched Qt row " + std::to_string(expectedQtRow) + " at " +
+                          std::to_string(mismatchedCols) + "/" + std::to_string(W) +
+                          " pixels (first at x=" + std::to_string(firstMismatchX) +
+                          ": expected RGBA=(" + std::to_string(firstExpected.red()) + "," +
                           std::to_string(firstExpected.green()) + "," +
                           std::to_string(firstExpected.blue()) + "," +
                           std::to_string(firstExpected.alpha()) + "), got (" +
@@ -163,7 +350,7 @@ bool test_dataset_human_body_chest_uv_not_inverted()
     return g_failures == before;
 }
 
-bool test_rgb888_odd_width_tight_rgba_packing()
+bool test_rgb888_odd_width_tight_rgba_packing(const TestConfig &)
 {
     const int before = g_failures;
 
@@ -221,7 +408,7 @@ bool test_rgb888_odd_width_tight_rgba_packing()
     return g_failures == before;
 }
 
-bool test_indexed8_and_null_formats()
+bool test_indexed8_and_null_formats(const TestConfig &)
 {
     const int before = g_failures;
 
@@ -277,7 +464,7 @@ bool test_indexed8_and_null_formats()
     return g_failures == before;
 }
 
-bool test_resolve_texture_bare_filename_no_slash()
+bool test_resolve_texture_bare_filename_no_slash(const TestConfig &cfg)
 {
     const int before = g_failures;
 
@@ -290,16 +477,28 @@ bool test_resolve_texture_bare_filename_no_slash()
                           "Expected empty texture path for nonexistent bare filename, got: " + fromRoot);
         }
 
-        // When CWD is data/test_human_body, bare "Male_T-Shirt.obj" must resolve txt.png
-        if (!QDir::setCurrent(origCwd + "/data/test_human_body")) {
-            reportFailure(__func__, __LINE__, "Failed to chdir to data/test_human_body");
+        // When CWD is the directory containing txtPriorityMesh, a bare filename must resolve txt.png
+        const QFileInfo meshInfo(QString::fromStdString(cfg.txtPriorityMesh));
+        if (!meshInfo.isFile()) {
+            reportFailure(__func__, __LINE__,
+                          "txt-priority mesh does not exist: " + cfg.txtPriorityMesh);
+            return false;
+        }
+        const QString meshDir = meshInfo.absolutePath();
+        const std::string bareName = meshInfo.fileName().toStdString();
+
+        if (!QDir::setCurrent(meshDir)) {
+            reportFailure(__func__, __LINE__,
+                          "Failed to chdir to " + meshDir.toStdString());
         } else {
-            const std::string inDir = parafashion_tex::resolveMeshTexturePath("Male_T-Shirt.obj");
+            const std::string inDir = parafashion_tex::resolveMeshTexturePath(bareName);
             QImage loaded(QString::fromStdString(inDir));
-            if (inDir.empty() || loaded.isNull()) {
+            if (inDir.empty() ||
+                QFileInfo(QString::fromStdString(inDir)).fileName() != "txt.png" ||
+                loaded.isNull()) {
                 reportFailure(__func__, __LINE__,
-                              "Bare Male_T-Shirt.obj in data/test_human_body failed to resolve txt.png, got: '" +
-                                  inDir + "'");
+                              "Bare " + bareName + " in " + meshDir.toStdString() +
+                                  " failed to resolve txt.png, got: '" + inDir + "'");
             }
             QDir::setCurrent(origCwd);
         }
@@ -312,29 +511,45 @@ bool test_resolve_texture_bare_filename_no_slash()
     return g_failures == before;
 }
 
-bool test_resolve_texture_prefers_txt_png_and_falls_back_to_mtl()
+bool test_resolve_texture_prefers_txt_png_and_falls_back_to_mtl(const TestConfig &cfg)
 {
     const int before = g_failures;
 
-    // 1. data/test_human_body has BOTH txt.png and Male_T-Shirt.mtl -> must prefer txt.png
-    const std::string bodyTex =
-        parafashion_tex::resolveMeshTexturePath("data/test_human_body/Male_T-Shirt.obj");
-    if (QFileInfo(QString::fromStdString(bodyTex)).fileName() != "txt.png" ||
-        QImage(QString::fromStdString(bodyTex)).isNull()) {
+    // 1. Directory with BOTH txt.png and .mtl -> must prefer txt.png
+    const QFileInfo priorityInfo(QString::fromStdString(cfg.txtPriorityMesh));
+    if (!priorityInfo.isFile()) {
         reportFailure(__func__, __LINE__,
-                      "Expected data/test_human_body/txt.png as primary texture, got: '" + bodyTex + "'");
+                      "txt-priority mesh does not exist: " + cfg.txtPriorityMesh);
+    } else {
+        const std::string resolved =
+            parafashion_tex::resolveMeshTexturePath(cfg.txtPriorityMesh);
+        if (QFileInfo(QString::fromStdString(resolved)).fileName() != "txt.png" ||
+            QImage(QString::fromStdString(resolved)).isNull()) {
+            reportFailure(__func__, __LINE__,
+                          "Expected txt.png as primary texture for " + cfg.txtPriorityMesh +
+                              ", got: '" + resolved + "'");
+        }
     }
 
-    // 2. data/test_human has NO txt.png, but Male_T-Shirt.obj -> Male_T-Shirt.mtl -> map_Kd JPEG
-    const std::string humanTex =
-        parafashion_tex::resolveMeshTexturePath("data/test_human/Male_T-Shirt.obj");
-    if (humanTex.empty() ||
-        QFileInfo(QString::fromStdString(humanTex)).fileName() !=
-            "493730D114EBC5591BEDC58E74FFC26B.jpg" ||
-        QImage(QString::fromStdString(humanTex)).isNull()) {
+    // 2. Directory with NO txt.png, only OBJ -> MTL -> map_Kd
+    const QFileInfo mtlMeshInfo(QString::fromStdString(cfg.mtlFallbackMesh));
+    if (!mtlMeshInfo.isFile()) {
         reportFailure(__func__, __LINE__,
-                      "Expected fallback to data/test_human/493730D114EBC5591BEDC58E74FFC26B.jpg, got: '" +
-                          humanTex + "'");
+                      "mtl-fallback mesh does not exist: " + cfg.mtlFallbackMesh);
+    } else {
+        const std::string mtlTex =
+            parafashion_tex::resolveMeshTexturePath(cfg.mtlFallbackMesh);
+        const QString resolvedName = QFileInfo(QString::fromStdString(mtlTex)).fileName();
+        const bool expectedNameOk = cfg.mtlExpectedTex.empty()
+                                        ? (resolvedName != "txt.png")
+                                        : (resolvedName == QString::fromStdString(cfg.mtlExpectedTex));
+        if (mtlTex.empty() || !expectedNameOk || QImage(QString::fromStdString(mtlTex)).isNull()) {
+            reportFailure(__func__, __LINE__,
+                          "MTL fallback resolution failed for " + cfg.mtlFallbackMesh +
+                              " (expected '" +
+                              (cfg.mtlExpectedTex.empty() ? "<non-txt.png image>" : cfg.mtlExpectedTex) +
+                              "', got: '" + mtlTex + "')");
+        }
     }
 
     // 3. Synthetic .obj + .mtl with -s/-o/-bm options, CRLF endings, and relative subdir texture
@@ -368,24 +583,36 @@ bool test_resolve_texture_prefers_txt_png_and_falls_back_to_mtl()
                       "Failed to resolve map_Kd with options/CRLF/subdir, got: '" + customTex + "'");
     }
 
-    // 4. .ply mesh with txt.png (e.g. data/leggins/leggins.ply) -> data/leggins/txt.png
-    const std::string plyTex = parafashion_tex::resolveMeshTexturePath("data/leggins/leggins.ply");
-    if (QFileInfo(QString::fromStdString(plyTex)).fileName() != "txt.png") {
-        reportFailure(__func__, __LINE__,
-                      "Expected data/leggins/txt.png for leggins.ply, got: '" + plyTex + "'");
+    // 4. .ply mesh with sibling txt.png
+    const QFileInfo plyInfo(QString::fromStdString(cfg.plyMesh));
+    if (!plyInfo.isFile()) {
+        reportFailure(__func__, __LINE__, "ply mesh does not exist: " + cfg.plyMesh);
+    } else {
+        const std::string plyTex = parafashion_tex::resolveMeshTexturePath(cfg.plyMesh);
+        if (QFileInfo(QString::fromStdString(plyTex)).fileName() != "txt.png") {
+            reportFailure(__func__, __LINE__,
+                          "Expected txt.png for " + cfg.plyMesh + ", got: '" + plyTex + "'");
+        }
     }
 
-    // 5. Mesh with neither txt.png nor MTL (e.g. data/katja/dress_09.obj) -> empty string
-    const std::string noTex = parafashion_tex::resolveMeshTexturePath("data/katja/dress_09.obj");
-    if (!noTex.empty()) {
+    // 5. Mesh with neither txt.png nor MTL -> empty string
+    const QFileInfo untexInfo(QString::fromStdString(cfg.untexturedMesh));
+    if (!untexInfo.isFile()) {
         reportFailure(__func__, __LINE__,
-                      "Expected empty texture path for data/katja/dress_09.obj, got: '" + noTex + "'");
+                      "untextured mesh does not exist: " + cfg.untexturedMesh);
+    } else {
+        const std::string noTex = parafashion_tex::resolveMeshTexturePath(cfg.untexturedMesh);
+        if (!noTex.empty()) {
+            reportFailure(__func__, __LINE__,
+                          "Expected empty texture path for " + cfg.untexturedMesh + ", got: '" +
+                              noTex + "'");
+        }
     }
 
     return g_failures == before;
 }
 
-bool test_resolve_uv_texture_index()
+bool test_resolve_uv_texture_index(const TestConfig &)
 {
     const int before = g_failures;
 
@@ -407,16 +634,31 @@ bool test_resolve_uv_texture_index()
 
 } // namespace
 
-int main()
+int main(int argc, char **argv)
 {
+    TestConfig cfg;
+    if (!parseArgs(argc, argv, cfg)) {
+        printUsage(argv[0]);
+        return 2;
+    }
+    if (cfg.showHelp) {
+        printUsage(argv[0]);
+        return 0;
+    }
+
+    std::unique_ptr<QTemporaryDir> tempFixtures;
+    if (!populateFallbackFixtures(cfg, tempFixtures)) {
+        return 2;
+    }
+
     struct TestCase {
         const char *name;
-        bool (*fn)();
+        bool (*fn)(const TestConfig &);
     };
 
     const std::vector<TestCase> tests = {
         {"test_vertical_orientation_bottom_up", test_vertical_orientation_bottom_up},
-        {"test_dataset_human_body_chest_uv_not_inverted", test_dataset_human_body_chest_uv_not_inverted},
+        {"test_texture_sample_v_not_inverted", test_texture_sample_v_not_inverted},
         {"test_rgb888_odd_width_tight_rgba_packing", test_rgb888_odd_width_tight_rgba_packing},
         {"test_indexed8_and_null_formats", test_indexed8_and_null_formats},
         {"test_resolve_texture_bare_filename_no_slash", test_resolve_texture_bare_filename_no_slash},
@@ -427,7 +669,7 @@ int main()
 
     int passed = 0;
     for (const auto &tc : tests) {
-        if (tc.fn()) {
+        if (tc.fn(cfg)) {
             std::cout << "[PASS] " << tc.name << std::endl;
             ++passed;
         }

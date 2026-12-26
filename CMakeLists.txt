@@ -83,7 +83,16 @@ if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_texture_loading.cpp")
   add_executable(test_texture_loading tests/test_texture_loading.cpp)
   target_include_directories(test_texture_loading PRIVATE include)
   target_link_libraries(test_texture_loading Qt5::Core Qt5::Gui)
-  add_test(NAME test_texture_loading COMMAND test_texture_loading WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+  add_test(NAME test_texture_loading
+    COMMAND test_texture_loading
+      --orientation-texture "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/texture_loading/txt.png"
+      --v-sample 0.57
+      --txt-priority-mesh "${CMAKE_CURRENT_SOURCE_DIR}/tests/fixtures/texture_loading/textured_both.obj"
+      --mtl-fallback-mesh "${CMAKE_CURRENT_SOURCE_DIR}/data/wet_texture_test/wet-texture.obj"
+      --mtl-expected-tex "fabric.png"
+      --ply-mesh "${CMAKE_CURRENT_SOURCE_DIR}/data/leggins/leggins.ply"
+      --untextured-mesh "${CMAKE_CURRENT_SOURCE_DIR}/data/katja/dress_09.obj"
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
 endif()
 
 add_executable(test_unit_scale tests/test_unit_scale.cpp)

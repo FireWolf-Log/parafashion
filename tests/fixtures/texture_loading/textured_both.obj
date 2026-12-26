@@ -1,0 +1,10 @@
+# Minimal textured triangle fixture with both sibling txt.png and MTL map_Kd
+mtllib textured_both.mtl
+v 0.0 0.0 0.0
+v 1.0 0.0 0.0
+v 0.0 1.0 0.0
+vt 0.0 0.0
+vt 1.0 0.0
+vt 0.0 1.0
+usemtl TestMat
+f 1/1 2/2 3/3

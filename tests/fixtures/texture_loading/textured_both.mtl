@@ -1,0 +1,3 @@
+newmtl TestMat
+Kd 1.0 1.0 1.0
+map_Kd mtl_diffuse.png

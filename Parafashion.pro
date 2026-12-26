@@ -4,6 +4,7 @@ include(libs.pri)
 
 SOURCES = \
     src/myglwidget.cpp \
+    src/pattern_texture.cpp \
     src/xerror_limiter.cpp \
     apps/parafashion.cpp
 
@@ -76,7 +77,9 @@ HEADERS += include/symmetrizer.h \
     include/animation_manager.h \
     include/myglwidget.h \
     include/parafashion.h \
+    include/pattern_texture.h \
     include/smooth_field_directional.h \
+    include/texture_gl_utils.h \
     include/xerror_limiter.h \
     ./lib/garment-flattening/include/param/rate_limiter.h \
     ./lib/garment-flattening/include/param/stage_logger.h \

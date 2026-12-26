@@ -354,7 +354,9 @@ public:
         if (!sourceUVs.empty() &&
             !parafashion_tex::embedPatternTexture(pathSVG, mesh, sourceUVs, sourceTexture,
                                                 scaleVal, QPointF(shift.X(), shift.Y()), canvas))
-            std::cerr << "Could not embed the pattern texture in " << pathSVG << std::endl;
+            parafashion_log::logWarn(
+                std::string("Could not embed the pattern texture in ") +
+                (pathSVG ? pathSVG : ""));
 
         QSvgRenderer renderer(QString::fromLocal8Bit(pathSVG));
         QSize rasterSize = canvas;
