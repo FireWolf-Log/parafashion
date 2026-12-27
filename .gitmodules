@@ -19,7 +19,7 @@
 [submodule "lib/xfield_tracer"]
 	path = lib/xfield_tracer
 	url = https://github.com/FireWolf-Log/xfield_tracer.git
-	branch = main
+	branch = feat/txt-load
 [submodule "lib/garment-flattening"]
 	path = lib/garment-flattening
 	url = https://github.com/FireWolf-Log/garment-flattening.git
