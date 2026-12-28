@@ -1,0 +1,3 @@
+newmtl wet_3d_painted_mat
+Kd 1.0 1.0 1.0
+map_Kd wet_3d_painted_atlas.png
