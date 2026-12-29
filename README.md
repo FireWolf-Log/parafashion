@@ -116,10 +116,16 @@ The texture workflow currently uses one image per model.
 
 1. Turn on **Textured** to see the original image on the 3D garment.
 2. Run **Batch Process**. With **Draw UV Mesh** enabled, the 2D pieces show
-   the same surface colors as the 3D garment.
-3. Use **Generate SVG** (or **Save Data**) to save the pattern as an SVG
-   with embedded texture and as a PNG. The SVG keeps the cut lines
-   and seam labels as vectors.
+   the same surface colors as the 3D garment when **Textured** is checked.
+3. Use **Generate SVG** (or **Save Data**) to save `_patch.svg` and `_patch.png`:
+   - **Textured** checked: embeds the baked raster texture inside `_patch.svg`
+     (keeping cut lines and seam labels as vectors) and renders it in `_patch.png`.
+   - **Textured** unchecked *(default)*: exports clean vector-only `_patch.svg`
+     and `_patch.png` patterns without an embedded `<image>` layer (ideal for
+     laser cutters / plotters), even when a textured model is loaded.
+   - Toggling **Textured** takes effect immediately on the next **Generate SVG**
+     or **Save Data** export without re-running **Batch Process** or
+     **Parametrize Deformed**.
 
 The flattened coordinates determine the shape and placement of the pieces.
 The source texture coordinates determine their colors. After a symmetry cut

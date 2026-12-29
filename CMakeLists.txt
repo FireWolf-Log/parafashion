@@ -110,3 +110,22 @@ add_executable(test_stage_logger
 target_include_directories(test_stage_logger PRIVATE include lib/garment-flattening/include)
 target_link_libraries(test_stage_logger PRIVATE spdlog::spdlog ${CMAKE_DL_LIBS})
 add_test(NAME test_stage_logger COMMAND test_stage_logger)
+
+add_executable(test_svg_texture_export
+  tests/test_svg_texture_export.cpp
+  src/pattern_texture.cpp
+  lib/vcglib/wrap/ply/plylib.cpp
+  lib/vcglib/wrap/qt/Outline2ToQImage.cpp
+  lib/Clipper/clipper.cpp
+  lib/garment-flattening/src/param/stage_logger.cpp)
+target_include_directories(test_svg_texture_export PRIVATE include lib/garment-flattening/include)
+target_link_libraries(test_svg_texture_export PRIVATE
+  Qt5::Widgets
+  Qt5::Svg
+  ${OPENGL_LIBRARIES}
+  vcglib
+  libglew_static
+  spdlog::spdlog
+  ${CMAKE_DL_LIBS})
+add_test(NAME test_svg_texture_export COMMAND test_svg_texture_export)
+set_tests_properties(test_svg_texture_export PROPERTIES ENVIRONMENT "QT_QPA_PLATFORM=offscreen")

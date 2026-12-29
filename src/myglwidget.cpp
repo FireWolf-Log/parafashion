@@ -550,11 +550,24 @@ void DoGenerateSVG(std::string ProjM)
     std::string pathPatchPNG=ProjM;
     pathPatchPNG=ProjM+"_patch.png";
     float scale = parafashion::unitToMillimetersScale(modelUnit);
+    static const parafashion_tex::SourceUVs kEmptyUVs;
+    const bool wantTexture = HasTxt && textured;
+    const bool hasMatchingUVs =
+        !sourceUVs.empty() && sourceUVs.size() == deformed_mesh.face.size();
+    const bool embedTex = parafashion_tex::shouldEmbedPatternTexture(
+        HasTxt, textured, hasMatchingUVs, !txt_image.isNull());
+    if (wantTexture && !embedTex)
+    {
+        parafashion_log::logWarn(
+            "Textured export requested, but source texture or projected UVs are unavailable; "
+            "exporting vector-only SVG.");
+    }
     {
         std::ostringstream oss;
         oss << "Exporting SVG with model unit: "
             << parafashion::modelUnitLabel(modelUnit)
-            << " (scale to mm: " << scale << ")";
+            << " (scale to mm: " << scale
+            << ", embed texture: " << (embedTex ? "on" : "off") << ")";
         parafashion_log::logInfo(oss.str());
     }
 
@@ -562,7 +575,9 @@ void DoGenerateSVG(std::string ProjM)
                                              pathPatch.c_str(),
                                              pathPatchPNG.c_str(),
                                              SVGTxt,
-                                             scale, sourceUVs, txt_image);
+                                             scale,
+                                             embedTex ? sourceUVs : kEmptyUVs,
+                                             embedTex ? txt_image : QImage());
     //prepare the texure
     HasLayoutTxt=true;
     has_to_update_layout=true;
@@ -777,7 +792,8 @@ void InitBar(QWidget *w) // AntTweakBar menu
 
     TwAddVarRW(barFashion,"draw3D",TW_TYPE_BOOLCPP, &draw3D," label='Draw 3D Mesh'");
     TwAddVarRW(barFashion,"drawUV",TW_TYPE_BOOLCPP, &drawParam," label='Draw UV Mesh'");
-    TwAddVarRW(barFashion,"textured",TW_TYPE_BOOLCPP, &textured," label='Textured'");
+    TwAddVarRW(barFashion,"textured",TW_TYPE_BOOLCPP, &textured,
+               " label='Textured' help='Display source texture in 3D/2D views and embed it in SVG/PNG export.' ");
 
     TwAddVarRW(barFashion,"doRotate",TW_TYPE_BOOLCPP, &do_rotate," label='Rotate'");
 
