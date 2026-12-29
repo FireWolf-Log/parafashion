@@ -228,6 +228,18 @@ inline int resolveUVTextureIndex(bool hasTxt, bool isTextured, unsigned int text
     return -1;
 }
 
+// Returns true iff SVG/PNG pattern export should embed the source texture.
+// Mirrors the UI's "Textured" toggle (WYSIWYG): embedding only occurs when a
+// texture was loaded (hasTxt), the user enabled "Textured" (isTextured),
+// projected source UVs match the exported mesh, and the texture image is valid.
+inline bool shouldEmbedPatternTexture(bool hasTxt,
+                                      bool isTextured,
+                                      bool hasMatchingSourceUVs,
+                                      bool hasTextureImage)
+{
+    return hasTxt && isTextured && hasMatchingSourceUVs && hasTextureImage;
+}
+
 #ifdef GL_TEXTURE_2D
 // Uploads a QImage into a 2D OpenGL texture (reusing texId if already allocated to prevent
 // leaking GL textures across resizeGL/initializeGL or repeated layout updates).

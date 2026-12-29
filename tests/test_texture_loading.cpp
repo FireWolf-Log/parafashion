@@ -632,6 +632,32 @@ bool test_resolve_uv_texture_index(const TestConfig &)
     return g_failures == before;
 }
 
+bool test_should_embed_pattern_texture(const TestConfig &)
+{
+    const int before = g_failures;
+
+    if (parafashion_tex::shouldEmbedPatternTexture(true, false, true, true)) {
+        reportFailure(__func__, __LINE__, "Expected false when textured == false (Issue #6)");
+    }
+    if (parafashion_tex::shouldEmbedPatternTexture(false, true, true, true)) {
+        reportFailure(__func__, __LINE__, "Expected false when hasTxt == false");
+    }
+    if (parafashion_tex::shouldEmbedPatternTexture(false, false, false, false)) {
+        reportFailure(__func__, __LINE__, "Expected false when all flags are false");
+    }
+    if (parafashion_tex::shouldEmbedPatternTexture(true, true, false, true)) {
+        reportFailure(__func__, __LINE__, "Expected false when source UVs are missing or mismatched");
+    }
+    if (parafashion_tex::shouldEmbedPatternTexture(true, true, true, false)) {
+        reportFailure(__func__, __LINE__, "Expected false when texture image is null");
+    }
+    if (!parafashion_tex::shouldEmbedPatternTexture(true, true, true, true)) {
+        reportFailure(__func__, __LINE__, "Expected true when all prerequisites are satisfied");
+    }
+
+    return g_failures == before;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -665,6 +691,7 @@ int main(int argc, char **argv)
         {"test_resolve_texture_prefers_txt_png_and_falls_back_to_mtl",
          test_resolve_texture_prefers_txt_png_and_falls_back_to_mtl},
         {"test_resolve_uv_texture_index", test_resolve_uv_texture_index},
+        {"test_should_embed_pattern_texture", test_should_embed_pattern_texture},
     };
 
     int passed = 0;

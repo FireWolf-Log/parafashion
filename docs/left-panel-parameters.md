@@ -18,7 +18,7 @@
 | 1 | 顯示／動畫／著色 | `Draw Mode` | Enum | `Smooth` | — | 3D 網格著色與線框顯示模式 |
 | 2 | 顯示／動畫／著色 | `Draw 3D Mesh` | Bool | `true` | — | 顯示或隱藏整個 3D 場景 |
 | 3 | 顯示／動畫／著色 | `Draw UV Mesh` | Bool | `false` | — | 顯示或隱藏已展開的 2D UV 裁片 |
-| 4 | 顯示／動畫／著色 | `Textured` | Bool | `false` | — | 在 3D 與 2D UV 上顯示載入的貼圖 |
+| 4 | 顯示／動畫／著色 | `Textured` | Bool | `false` | — | 在 3D／2D UV 顯示貼圖，並控制匯出 SVG／PNG 是否嵌入貼圖 |
 | 5 | 顯示／動畫／著色 | `Rotate` | Bool | `false` | — *(僅視角每幀 `0.4°`)* | 讓 3D 模型繞 `+Y` 軸自動旋轉 |
 | 6 | 顯示／動畫／著色 | `Field Anim Mode` | Enum | `Field Anim None` | 視覺化：主曲率各向異性／動態伸縮比（無因次） | 多影格動畫時的視覺化場模式 |
 | 7 | 顯示／動畫／著色 | `Animate` | Bool | `false` | — | 循環播放多影格動畫 |
@@ -146,7 +146,10 @@
 ### 4. `Textured`
 - **變數／型別**：`textured`（Bool）
 - **預設值**：`false`
-- **運作說明**：當系統成功載入貼圖（優先搜尋模型同目錄的 `txt.png`，其次解析 `.obj` 對應 `.mtl` 中的 `map_Kd`）時，啟用本選項會在 3D 網格與 2D UV 預覽上繪製貼圖。若未載入貼圖則無視覺效果。
+- **運作說明**：當系統成功載入貼圖（優先搜尋模型同目錄的 `txt.png`，其次解析 `.obj` 對應 `.mtl` 中的 `map_Kd`）且具對應來源 UV 時，本選項採「所見即所得」控制：
+  - **勾選 `[x]`**：在 3D 網格與 2D UV 預覽顯示貼圖，且 **`Generate SVG`**／**`Save Data`** 會將貼圖烘焙並嵌入 `_patch.svg`（`<image>` 圖層）與 `_patch.png`。
+  - **取消 `[-]`（預設）**：不在 3D／2D 視窗顯示貼圖，且匯出的 `_patch.svg` 與 `_patch.png` 維持乾淨的純向量版型（不含 `<image>` 圖層）。
+  - **即時生效**：切換後下次點擊 **`Generate SVG`**／**`Save Data`** 立即套用，無需重跑 **`Batch Process`** 或 **`Parametrize Deformed`**。若未載入貼圖則無效果。
 
 ### 5. `Rotate`
 - **變數／型別**：`do_rotate`（Bool）
@@ -465,15 +468,15 @@
 - **回呼／函式**：Button → `GenerateSVG` → `DoGenerateSVG()`
 - **輸出檔案**（以去除副檔名的原檔路徑 `<stem>` 為前綴）：
   - `<stem>_patch.txt`：第 1 行為總面數，後續每行紀錄該面的裁片編號（`face.Q()`）。
-  - `<stem>_patch.svg`：向量版型檔，內建固定物理輸出尺寸（單位皆為 **`mm`**）：原始裁片輪廓線寬 `2 mm`、外擴縫份輪廓 `boundSize = 15 mm`、縫合對位標記（`X` 與編號，字高 `7 mm`、沿縫線間距 `28 mm`），並自動計算涵蓋所有輪廓與文字的留白畫布（預設 `40 mm`，下限 `30 mm`）。
-  - `<stem>_patch.png`：從 SVG 渲染至最大 `4000 × 4000 px` 等比例縮放的白底預覽圖，並同步載入成為 3D 視窗右下角的版面預覽貼圖（當 `Draw 3D Mesh` 與 `Draw UV Mesh` 皆開啟時顯示）。
+  - `<stem>_patch.svg`：向量版型檔，內建固定物理輸出尺寸（單位皆為 **`mm`**）：原始裁片輪廓線寬 `2 mm`、外擴縫份輪廓 `boundSize = 15 mm`、縫合對位標記（`X` 與編號，字高 `7 mm`、沿縫線間距 `28 mm`），並自動計算涵蓋所有輪廓與文字的留白畫布（預設 `40 mm`，下限 `30 mm`）。是否嵌入來源貼圖（`<image>` 圖層）取決於模型是否載入有效貼圖／UV 且已勾選 **`Textured`**。
+  - `<stem>_patch.png`：從 SVG 渲染至最大 `4000 × 4000 px` 等比例縮放的白底預覽圖（同樣依 **`Textured`** 開關決定是否包含貼圖），並同步載入成為 3D 視窗右下角的版面預覽貼圖（當 `Draw 3D Mesh` 與 `Draw UV Mesh` 皆開啟時顯示）。
 
 ### 49. `Save Data`
 - **回呼／函式**：Button → `SaveData`
 - **輸出檔案**：完整匯出整套結果：
   1. 呼叫 `SaveDebugPatches()`，輸出各裁片獨立 3D/UV OBJ。
   2. `<stem>_patch.obj`（含對應 `.mtl`）：移除重複頂點並**加回原始中心平移 `CenterDef`** 的完整分區網格（保留 per-face 顏色與 wedge UV 座標）。
-  3. 呼叫 `DoGenerateSVG()`，輸出 `<stem>_patch.txt`、`<stem>_patch.svg` 與 `<stem>_patch.png`。
+  3. 呼叫 `DoGenerateSVG()`，輸出 `<stem>_patch.txt`、`<stem>_patch.svg` 與 `<stem>_patch.png`（是否嵌入貼圖依有效貼圖／UV 與 **`Textured`** 開關決定）。
   4. `<stem>_UV.txt`：第 1 行為總面數，後續每行以 `u0,v0;u1,v1;u2,v2` 紀錄每個三角面的三個 UV 頂點座標。
 
 ### 50. `Save Debug Patches`
