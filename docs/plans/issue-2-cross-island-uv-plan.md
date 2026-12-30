@@ -1,9 +1,10 @@
 # Issue #2 Implementation Plan: Cross-Island UV Seam Tearing & Backface Snapping
 
-> **Status:** Planned — Option C selected (awaiting implementation)
+> **Status:** Done — Option C implemented and verified (CTest 4/4 passed; `--full-batch` symmetric & asymmetric 0/0/0)
 > **Issue:** [#2 — `bug(texture): Cross-island UV seam tearing and backface snapping in projectSourceUVs`](https://github.com/FireWolf-Log/parafashion/issues/2)
 > **Base Branch:** `feat/textured-patterns` (`ee220dd`)
 > **Working Branch:** `fix/issue-2-cross-island-uv-projection`
+> **Documentation:** [`docs/texture-transfer.md`](../texture-transfer.md)
 
 > **Policy Note ([`AGENTS.md`](../../AGENTS.md)):** All third-party libraries under `lib/` remain untouched. This fix edits only `parafashion` application code, documentation, and tests — **zero edits under `lib/`**.
 

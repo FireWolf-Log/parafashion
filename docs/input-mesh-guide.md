@@ -82,7 +82,7 @@ Your fork introduces targeted changes across `main`, the current branch `feat/un
 | **Symmetry (`X = 0`)** | Mandatory (`+X` kept & mirrored) | **Optional** via **`Symmetric Model`** checkbox (still default `[x]`) | `main` (`a2002a3`, `e5381e9`) |
 | **Input Units & SVG Scale** | Hardcoded meters (`1000×`), clipped canvas, 72 DPI pt-to-mm mismatch | Explicit **`Model Unit`** combobox (**`mm` / `cm` / `m`**, default `m`), auto-margins, **unified 1:1 mm** physical SVG | `feat/unit-handling` (`a55f611`, `f427f93`, `c52657f`) *(replaces `main`'s `e8182bf` bbox heuristic)* |
 | **Texture Loading (3D View)** | `<dir>/txt.png` only; vertically flipped; `GL_BGRA_EXT` bug | `<dir>/txt.png` **or** OBJ `.mtl` (`map_Kd`), bottom-left UV flip fixed, RGBA8888 upload | `main` (`74bca07`) |
-| **Textured 2D Patterns & SVG** | Not supported | Supported (single texture per model), **adds UV finiteness & non-degenerate source-face requirements** | `textured-patterns` (`bee75f5`, `5961846`) + `lib/xfield_tracer` (`feat/txt-load`, `307883f`) |
+| **Textured 2D Patterns & SVG** | Not supported | Supported (single texture per model); normal-aware single-chart live preview + per-pixel 3D re-projected SVG/PNG export; skips degenerate source faces cleanly (see [`texture-transfer.md`](texture-transfer.md)) | `textured-patterns` + Issue #2 fix + `lib/xfield_tracer` (`feat/txt-load`, `307883f`) |
 | **Sliver / `NaN` Stability** | `float` barycentrics, unstable 3D rotation, no zero-area filter | `double` barycentrics (`denom < 1e-12` guard), 2D `atan2` rotation, `rotationVote` skips `area <= 1e-5` / `NaN`, true-distance LSCM pin | `FireWolf-Log/garment-flattening` (`main` @ `e28ef9d`, esp. `8d44f44`, `90106b6`) *(note submodule pin below)* |
 | **OBJ Loader Warnings** | Rejects any `err` not in `{0, 5}` | Tolerates non-critical warnings via `ErrorCritical(err)` | `lib/xfield_tracer` (`feat/txt-load`, `307883f`) |
 | **Mesh Prep Policy** | Paper suggests uniform remeshing | **Conservative local repair first** (edge flips, preserve resolution & UVs); remesh only when explicitly opted in | `main` (`.agents/skills/mesh-prep`) |
@@ -112,16 +112,21 @@ Your fork introduces targeted changes across `main`, the current branch `feat/un
   - **Caution on very tiny units:** If using the updated `garment-flattening` fork (`90106b6`), `rotationVote` skips faces with absolute double-area `<= 1e-5` (`10e-6`), so avoid artificially tiny unit scales (`diag < 0.1`) where real triangles fall below `1e-5`.
 
 #### C. Texture Loading & Textured Pattern Export (`main` + `textured-patterns`)
-- **Files:** `include/texture_gl_utils.h` (on `main`), `include/pattern_texture.h` & `src/pattern_texture.cpp` (on `textured-patterns`), `lib/xfield_tracer/tracing/mesh_type.h` (`feat/txt-load`).
+- **Files:** `include/texture_gl_utils.h` (on `main`), `include/pattern_texture.h` & `src/pattern_texture.cpp` (on `textured-patterns`), `include/svg_exporter.h`, `lib/xfield_tracer/tracing/mesh_type.h` (`feat/txt-load`).
 - **What changed:**
   - `resolveMeshTexturePath()` resolves `<dir>/txt.png` first, then falls back to `.obj` `mtllib` / `<stem>.mtl` → `map_Kd`.
   - OpenGL upload converts arbitrary `QImage` formats to `RGBA8888`, sets `GL_UNPACK_ALIGNMENT = 1`, and mirrors vertically so OBJ bottom-left UVs align properly.
-  - On `textured-patterns`, `loadSourceUVs()` and `projectSourceUVs()` preserve source texture coordinates across symmetrization/tracing and bake them into both the 2D UV preview and exported `_patch.svg` / `_patch.png`.
-- **New requirements when preparing textured meshes:**
+  - `loadSourceUVs()`, `projectSourceUVs()`, and `bakePattern()` transfer source texture coordinates across symmetrization/tracing using a dual-path design:
+    - **Live 3D / 2D viewport preview (`projectSourceUVs`)**: normal-aware projection with single-chart clamping for triangles straddling original UV seams or intra-chart self-seams (zero extra triangles, zero atlas-gutter tearing, zero backface snapping).
+    - **SVG / PNG export (`bakePattern` with `textureSource`)**: per-pixel 3D surface re-projection directly onto `textureSource` with normal-aware lookup, yielding pixel-exact texture continuity across all UV seams.
+    - **Degenerate source-face resilience**: zero-area or non-finite-UV source faces are skipped during `SourceSurfaceIndex` construction instead of aborting texture transfer for the entire mesh.
+  - See [`docs/texture-transfer.md`](texture-transfer.md) for the full design rationale and preview-vs-export comparison.
+- **Requirements when preparing textured meshes:**
   1. **One diffuse texture image per model:** Multi-material / multi-texture garments must be baked into a single image (`txt.png` or first `map_Kd` in `.mtl`).
   2. **Preserve UVs and `.mtl` on export:** Export from Blender with `export_uv=True` and `export_materials=True`.
-  3. **All source UVs must be finite & all source faces non-degenerate:** Any `NaN`/`Inf` UV disables texturing (`loadSourceUVs` returns `false`), and **even one degenerate/zero-normal triangle** on the source mesh causes `projectSourceUVs` to fail `PointDistanceBase`/`InterpolationParameters` and abort texture transfer for the **entire** mesh (`return {}`).
-  4. **Minimize triangulation changes near UV seams:** Closest-point UV re-projection can shift fine texture details slightly along UV seam borders if topology changes heavily there.
+  3. **Consistent outward normals:** Normal-aware projection prefers front-facing source triangles (`sourceFace.N · targetFace.N > 0`) to prevent backface snapping in thin/folded regions (such as underarms or cuffs). Always ensure consistent outward-facing normals before export.
+  4. **Finite source UVs (and clean geometry):** Any `NaN`/`Inf` UV disables initial loading (`loadSourceUVs` returns `false`). While `projectSourceUVs` and `bakePattern` now skip isolated degenerate source faces gracefully, keeping zero degenerate triangles is still required for the flattening solver itself.
+  5. **UV-seam straddling is handled automatically:** Exported `_patch.svg` / `_patch.png` patterns are pixel-exact across multi-chart and intra-chart seams without requiring the garment's UV layout to match Parafashion's traced seams. In the live OpenGL preview only, straddling triangles may show minor local seam-edge clamping for speed.
 
 #### D. Numerical Stability Hardening (`FireWolf-Log/garment-flattening`)
 - **Submodule note:** `.gitmodules` points to `FireWolf-Log/garment-flattening`, whose `main` branch (`e28ef9d`) includes commits `90106b6` and `8d44f44`. Note that `feat/unit-handling` currently has the `lib/garment-flattening` submodule checked out at upstream `2fd182e`, whereas `textured-patterns` uses `e28ef9d` (update the submodule checkout if you want these stability fixes active on `feat/unit-handling`).

@@ -121,12 +121,26 @@ The texture workflow currently uses one image per model.
    with embedded texture and as a PNG. The SVG keeps the cut lines
    and seam labels as vectors.
 
-The flattened coordinates determine the shape and placement of the pieces.
-The source texture coordinates determine their colors. After a symmetry cut
-or remeshing, the source coordinates are transferred from the closest part of
-the original surface. Fine texture details near source UV seams may shift if
-the operation changes the triangulation. A mesh with no source UVs, such as
-the bundled `data/wet/wet.obj`, still works with the usual patch colors.
+The flattened coordinates determine the shape and placement of the pieces, while
+the source texture coordinates determine their colors. After a symmetry cut or
+path tracing/smoothing, triangles may straddle original UV-atlas seams. To keep
+both interactive preview responsive and exported patterns fabrication-accurate,
+Parafashion uses a dual-path transfer pipeline:
+
+- **Real-time 3D & 2D viewport preview** (`projectSourceUVs`): uses normal-aware
+  surface projection without adding extra triangles. Triangles that straddle an
+  original UV seam (or an intra-chart self-seam) are clamped to the single UV
+  chart at the triangle's centroid, eliminating atlas-gutter tearing and backface
+  bleed while keeping live rendering fast. Slight local clamping may appear right
+  along straddling seam edges in the live preview.
+- **SVG / PNG export** (`bakePattern` / `embedPatternTexture`): re-projects every
+  output pixel directly onto the aligned 3D source surface (`textureSource`) with
+  normal-aware lookup, producing pixel-exact textures across UV seams with zero
+  gutter tearing or seam-edge stretching.
+
+A mesh with no source UVs, such as the bundled `data/wet/wet.obj`, still works
+with the usual patch colors. For full architecture details, trade-offs, and mesh
+requirements, see [`docs/texture-transfer.md`](docs/texture-transfer.md).
 
 ### Input 3D Model Units & SVG Scale
 
