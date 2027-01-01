@@ -833,6 +833,366 @@ bool testWet3DPaintedDiagnostic(bool fullBatch, const std::string &outDir)
     return true;
 }
 
+bool testBakeSingleFaceFastPathAndScaledCanvas()
+{
+    std::cout << "Running test_bake_single_face_fast_path_and_scaled_canvas..." << std::endl;
+
+    QImage atlas(256, 256, QImage::Format_ARGB32);
+    atlas.fill(qRgb(255, 0, 255)); // Neon magenta trap outside painted islands
+    paintAtlasRect(atlas, 0.04, 0.44, 0.08, 0.92, qRgb(20, 80, 230)); // Left island: Blue
+    paintAtlasRect(atlas, 0.56, 0.96, 0.08, 0.92, qRgb(20, 210, 60)); // Right island: Green
+
+    // 1. Single-face flat fast path (e0 == e1 == e2 == ec && dc <= flatEps).
+    TraceMesh singleSource;
+    buildMeshFromArrays(
+        singleSource,
+        {
+            Point(0.0, 0.0, 0.0),
+            Point(1.0, 0.0, 0.0),
+            Point(1.0, 1.0, 0.0),
+            Point(0.0, 1.0, 0.0)
+        },
+        {{0, 1, 2}, {0, 2, 3}},
+        {
+            {UV(0.08, 0.12), UV(0.40, 0.12), UV(0.40, 0.88)},
+            {UV(0.08, 0.12), UV(0.40, 0.88), UV(0.08, 0.88)}
+        });
+
+    TraceMesh innerTarget;
+    buildMeshFromArrays(
+        innerTarget,
+        {
+            Point(0.30, 0.10, 0.0),
+            Point(0.90, 0.20, 0.0),
+            Point(0.85, 0.70, 0.0)
+        },
+        {{0, 1, 2}},
+        {{UV(0.10, 0.10), UV(0.90, 0.20), UV(0.85, 0.70)}});
+
+    const auto fastUVs = parafashion_tex::projectSourceUVs(singleSource, innerTarget);
+    if (fastUVs.size() != 1)
+        return fail("fast_path: projectSourceUVs returned unexpected size");
+
+    const QImage fastRaster = parafashion_tex::bakePattern(
+        innerTarget, fastUVs, atlas, 200.0, QPointF(0, 0), QSize(200, 200), &singleSource);
+    if (fastRaster.isNull())
+        return fail("fast_path: bakePattern returned null");
+    if (countMagentaPixels(fastRaster) != 0)
+        return fail("fast_path: unexpected magenta pixels");
+
+    size_t fastBlue = 0;
+    for (int y = 0; y < fastRaster.height(); ++y)
+    {
+        for (int x = 0; x < fastRaster.width(); ++x)
+        {
+            const QRgb px = fastRaster.pixel(x, y);
+            if (qAlpha(px) < 128)
+                continue;
+            if (!(qBlue(px) > 200 && qRed(px) < 50 && qGreen(px) < 110))
+                return fail("fast_path: expected Blue pixel in single-face fast path");
+            ++fastBlue;
+        }
+    }
+    if (fastBlue < 500)
+        return fail("fast_path: expected >= 500 Blue pixels, got " + std::to_string(fastBlue));
+
+    // 2. Downscaled large canvas (> 4000x4000 -> 4000x3000) for both linear and exact 3D paths.
+    TraceMesh twoSource;
+    buildMeshFromArrays(
+        twoSource,
+        {
+            Point(0.0, 0.0, 0.0),
+            Point(0.5, 0.0, 0.0),
+            Point(1.0, 0.0, 0.0),
+            Point(0.0, 1.0, 0.0),
+            Point(0.5, 1.0, 0.0),
+            Point(1.0, 1.0, 0.0)
+        },
+        {{0, 1, 4}, {0, 4, 3}, {1, 2, 5}, {1, 5, 4}},
+        {
+            {UV(0.06, 0.12), UV(0.42, 0.12), UV(0.42, 0.88)},
+            {UV(0.06, 0.12), UV(0.42, 0.88), UV(0.06, 0.88)},
+            {UV(0.58, 0.12), UV(0.94, 0.12), UV(0.94, 0.88)},
+            {UV(0.58, 0.12), UV(0.94, 0.88), UV(0.58, 0.88)}
+        });
+
+    TraceMesh straddleTarget;
+    buildMeshFromArrays(
+        straddleTarget,
+        {
+            Point(0.0, 0.0, 0.0),
+            Point(1.0, 0.0, 0.0),
+            Point(1.0, 1.0, 0.0),
+            Point(0.0, 1.0, 0.0)
+        },
+        {{0, 1, 2}, {0, 2, 3}},
+        {
+            {UV(0.0, 0.0), UV(1.0, 0.0), UV(1.0, 0.75)},
+            {UV(0.0, 0.0), UV(1.0, 0.75), UV(0.0, 0.75)}
+        });
+
+    const auto scaledUVs = parafashion_tex::projectSourceUVs(twoSource, straddleTarget);
+    if (scaledUVs.size() != straddleTarget.face.size())
+        return fail("scaled_canvas: projectSourceUVs returned unexpected size");
+
+    const QSize largeCanvas(8000, 6000);
+    const QImage scaledLinear = parafashion_tex::bakePattern(
+        straddleTarget, scaledUVs, atlas, 8000.0, QPointF(0, 0), largeCanvas, nullptr);
+    if (scaledLinear.size() != QSize(4000, 3000))
+        return fail("scaled_canvas: expected 4000x3000 linear raster");
+    if (countMagentaPixels(scaledLinear) != 0)
+        return fail("scaled_canvas: linear raster had magenta gutter pixels");
+
+    const QImage scaledExact = parafashion_tex::bakePattern(
+        straddleTarget, scaledUVs, atlas, 8000.0, QPointF(0, 0), largeCanvas, &twoSource);
+    if (scaledExact.size() != QSize(4000, 3000))
+        return fail("scaled_canvas: expected 4000x3000 exact raster");
+    if (countMagentaPixels(scaledExact) != 0)
+        return fail("scaled_canvas: exact raster had magenta gutter pixels");
+
+    // Sample scaled coordinates (x in [0, 4000), y in [0, 3000)): left Blue, right Green.
+    const QRgb leftSample = scaledExact.pixel(1000, 1500);
+    const QRgb rightSample = scaledExact.pixel(3000, 1500);
+    if (!(qBlue(leftSample) > 200 && qRed(leftSample) < 50))
+        return fail("scaled_canvas: expected Blue at scaled left sample (1000, 1500)");
+    if (!(qGreen(rightSample) > 180 && qRed(rightSample) < 50))
+        return fail("scaled_canvas: expected Green at scaled right sample (3000, 1500)");
+
+    std::cout << "  [PASS] fast_path_and_scaled_canvas (fastBlue=" << fastBlue
+              << ", scaledSize=" << scaledExact.width() << "x" << scaledExact.height() << ")"
+              << std::endl;
+    return true;
+}
+
+bool testThreeIslandJunctionAndDegenerateTargetNormal()
+{
+    std::cout << "Running test_three_island_junction_and_degenerate_target_normal..." << std::endl;
+
+    QImage atlas(256, 256, QImage::Format_ARGB32);
+    atlas.fill(qRgb(255, 0, 255)); // Neon magenta gutter
+    paintAtlasRect(atlas, 0.04, 0.28, 0.06, 0.42, qRgb(20, 80, 230));  // Chart 0: Blue
+    paintAtlasRect(atlas, 0.72, 0.96, 0.06, 0.42, qRgb(20, 210, 60));  // Chart 1: Green
+    paintAtlasRect(atlas, 0.36, 0.64, 0.62, 0.94, qRgb(240, 210, 20)); // Chart 2: Yellow
+
+    // 3 triangles meeting at (0.5, 0.5, 0) in 3D, separated across 3 UV charts.
+    TraceMesh source;
+    buildMeshFromArrays(
+        source,
+        {
+            Point(0.0, 0.0, 0.0), // 0
+            Point(1.0, 0.0, 0.0), // 1
+            Point(1.0, 1.0, 0.0), // 2
+            Point(0.0, 1.0, 0.0), // 3
+            Point(0.5, 0.5, 0.0)  // 4
+        },
+        {
+            {0, 1, 4}, // bottom (Blue)
+            {1, 2, 4}, // right (Green)
+            {2, 3, 4}, // top (Yellow)
+            {3, 0, 4}  // left (Blue, UV-connected to bottom? Separate chart at UV!)
+        },
+        {
+            {UV(0.06, 0.08), UV(0.26, 0.08), UV(0.16, 0.40)},
+            {UV(0.74, 0.08), UV(0.94, 0.08), UV(0.84, 0.40)},
+            {UV(0.38, 0.64), UV(0.62, 0.64), UV(0.50, 0.92)},
+            {UV(0.06, 0.36), UV(0.06, 0.08), UV(0.16, 0.40)}
+        });
+
+    // Target has one large triangle straddling 3 charts plus one zero-area degenerate target triangle.
+    TraceMesh target;
+    buildMeshFromArrays(
+        target,
+        {
+            Point(0.50, 0.12, 0.0), // 0 (Chart 0 - Blue)
+            Point(0.88, 0.50, 0.0), // 1 (Chart 1 - Green)
+            Point(0.50, 0.88, 0.0), // 2 (Chart 2 - Yellow)
+            Point(0.20, 0.20, 0.0)  // 3
+        },
+        {
+            {0, 1, 2}, // spans all 3 charts
+            {3, 3, 0}  // degenerate target face (hasTargetNormal == false)
+        },
+        {
+            {UV(0.50, 0.12), UV(0.88, 0.50), UV(0.50, 0.88)},
+            {UV(0.20, 0.20), UV(0.20, 0.20), UV(0.50, 0.12)}
+        });
+
+    const auto uvs = parafashion_tex::projectSourceUVs(source, target);
+    if (uvs.size() != target.face.size())
+        return fail("three_island: projectSourceUVs failed on 3-island or degenerate target face");
+    for (size_t i = 0; i < uvs.size(); ++i)
+    {
+        for (int k = 0; k < 3; ++k)
+        {
+            if (!std::isfinite(uvs[i][k].X()) || !std::isfinite(uvs[i][k].Y()))
+                return fail("three_island: non-finite UV returned");
+        }
+    }
+
+    double maxSpan = 0.0;
+    for (int k = 0; k < 3; ++k)
+        maxSpan = std::max(maxSpan, (uvs[0][(k + 1) % 3] - uvs[0][k]).Norm());
+    if (maxSpan > 0.40)
+        return fail("three_island: preview UVs jumped across 3-island gutter (maxSpan="
+                    + std::to_string(maxSpan) + ")");
+
+    const QImage linearRaster = parafashion_tex::bakePattern(
+        target, uvs, atlas, 200.0, QPointF(0, 0), QSize(200, 200), nullptr);
+    if (countMagentaPixels(linearRaster) != 0)
+        return fail("three_island: linear preview raster hit magenta gutter");
+
+    const QImage exactRaster = parafashion_tex::bakePattern(
+        target, uvs, atlas, 200.0, QPointF(0, 0), QSize(200, 200), &source);
+    if (countMagentaPixels(exactRaster) != 0)
+        return fail("three_island: exact 3D bake hit magenta gutter");
+
+    size_t bluePx = 0, greenPx = 0, yellowPx = 0;
+    for (int y = 0; y < exactRaster.height(); ++y)
+    {
+        for (int x = 0; x < exactRaster.width(); ++x)
+        {
+            const QRgb px = exactRaster.pixel(x, y);
+            if (qAlpha(px) < 128)
+                continue;
+            if (qBlue(px) > 180 && qRed(px) < 60 && qGreen(px) < 120)
+                ++bluePx;
+            else if (qGreen(px) > 180 && qRed(px) < 60 && qBlue(px) < 90)
+                ++greenPx;
+            else if (qRed(px) > 200 && qGreen(px) > 170 && qBlue(px) < 60)
+                ++yellowPx;
+        }
+    }
+    if (bluePx == 0 || greenPx == 0 || yellowPx == 0)
+        return fail("three_island: expected Blue, Green, and Yellow pixels in exact 3D bake");
+
+    std::cout << "  [PASS] three_island_and_degenerate_target (maxSpan=" << maxSpan
+              << ", blue=" << bluePx << ", green=" << greenPx << ", yellow=" << yellowPx << ")"
+              << std::endl;
+    return true;
+}
+
+bool testSvgExporterDualPathAndRestoreLifecycle()
+{
+    std::cout << "Running test_svg_exporter_dual_path_and_restore_lifecycle..." << std::endl;
+
+    QImage atlas(256, 256, QImage::Format_ARGB32);
+    atlas.fill(qRgb(255, 0, 255));
+    paintAtlasRect(atlas, 0.04, 0.36, 0.08, 0.92, qRgb(20, 80, 230));
+    paintAtlasRect(atlas, 0.64, 0.96, 0.08, 0.92, qRgb(20, 210, 60));
+
+    TraceMesh source;
+    buildMeshFromArrays(
+        source,
+        {
+            Point(0.0, 0.0, 0.0), Point(0.5, 0.0, 0.0), Point(1.0, 0.0, 0.0),
+            Point(0.0, 1.0, 0.0), Point(0.5, 1.0, 0.0), Point(1.0, 1.0, 0.0)
+        },
+        {{0, 1, 4}, {0, 4, 3}, {1, 2, 5}, {1, 5, 4}},
+        {
+            {UV(0.05, 0.10), UV(0.35, 0.10), UV(0.35, 0.90)},
+            {UV(0.05, 0.10), UV(0.35, 0.90), UV(0.05, 0.90)},
+            {UV(0.65, 0.10), UV(0.95, 0.10), UV(0.95, 0.90)},
+            {UV(0.65, 0.10), UV(0.95, 0.90), UV(0.65, 0.90)}
+        });
+
+    TraceMesh target;
+    buildMeshFromArrays(
+        target,
+        {
+            Point(0.0, 0.0, 0.0), Point(1.0, 0.0, 0.0),
+            Point(1.0, 1.0, 0.0), Point(0.0, 1.0, 0.0)
+        },
+        {{0, 1, 2}, {0, 2, 3}},
+        {
+            {UV(0.0, 0.0), UV(1.0, 0.0), UV(1.0, 1.0)},
+            {UV(0.0, 0.0), UV(1.0, 1.0), UV(0.0, 1.0)}
+        });
+
+    const auto projectedUVs = parafashion_tex::projectSourceUVs(source, target);
+    if (projectedUVs.size() != target.face.size())
+        return fail("svg_dual: projectSourceUVs failed");
+
+    QTemporaryDir tmpDir;
+    const QString fallbackSvg = tmpDir.filePath("fallback.svg");
+    const QString fallbackPng = tmpDir.filePath("fallback.png");
+    const QString exactSvg = tmpDir.filePath("exact.svg");
+    const QString exactPng = tmpDir.filePath("exact.png");
+
+    QImage fallbackRaster, exactRaster;
+    SvgExporter<TraceMesh>::ExportUVPolyline(
+        target, fallbackSvg.toLocal8Bit().constData(), fallbackPng.toLocal8Bit().constData(),
+        fallbackRaster, 200.0f, projectedUVs, atlas, 2, 15, 7, nullptr);
+    SvgExporter<TraceMesh>::ExportUVPolyline(
+        target, exactSvg.toLocal8Bit().constData(), exactPng.toLocal8Bit().constData(),
+        exactRaster, 200.0f, projectedUVs, atlas, 2, 15, 7, &source);
+
+    if (fallbackRaster.isNull() || exactRaster.isNull())
+        return fail("svg_dual: ExportUVPolyline returned null raster");
+    if (countMagentaPixels(fallbackRaster) != 0 || countMagentaPixels(exactRaster) != 0)
+        return fail("svg_dual: magenta gutter pixels leaked into ExportUVPolyline output");
+
+    size_t exactBlue = 0, exactGreen = 0;
+    for (int y = 0; y < exactRaster.height(); ++y)
+    {
+        for (int x = 0; x < exactRaster.width(); ++x)
+        {
+            const QRgb px = exactRaster.pixel(x, y);
+            if (qBlue(px) > 200 && qRed(px) < 50 && qGreen(px) < 110)
+                ++exactBlue;
+            else if (qGreen(px) > 180 && qRed(px) < 50 && qBlue(px) < 90)
+                ++exactGreen;
+        }
+    }
+    if (exactBlue < 1000 || exactGreen < 1000)
+        return fail("svg_dual: exact ExportUVPolyline missing Blue/Green island pixels");
+
+    // Verify Parafashion::RestoreInitMesh() resets texture_projection_source across sym/asym runs.
+    const std::string meshPath = "data/texture_diagnostic_test/wet_3d_painted.obj";
+    TraceMesh deformed, reference, textureSource;
+    if (!deformed.LoadMesh(meshPath.c_str()) || !reference.LoadMesh(meshPath.c_str()))
+        return fail("restore_lifecycle: failed to load " + meshPath);
+    deformed.UpdateAttributes();
+    reference.UpdateAttributes();
+    deformed.MoveCenterOnZero();
+    reference.MoveCenterOnZero();
+
+    parafashion_tex::SourceUVs initUVs;
+    if (!parafashion_tex::loadSourceUVs(meshPath, deformed, initUVs))
+        return fail("restore_lifecycle: loadSourceUVs failed");
+    vcg::tri::Append<TraceMesh, TraceMesh>::Mesh(textureSource, deformed);
+    textureSource.UpdateAttributes();
+
+    AnimationManager<TraceMesh> animMgr(deformed);
+    Parafashion<TraceMesh> pf(deformed, reference, animMgr);
+    pf.texture_projection_source = &textureSource;
+    pf.Init();
+
+    std::vector<std::vector<Point>> emptyPicked;
+    pf.symmetric_model = true;
+    pf.MakeMeshSymmetric(emptyPicked, false);
+    const auto symUVs = parafashion_tex::projectSourceUVs(textureSource, deformed);
+    if (symUVs.size() != deformed.face.size()
+        || countLongUvEdgeFaces(deformed, symUVs, 0.12) != 0
+        || countWrongNormalCorners(textureSource, deformed, symUVs) != 0)
+        return fail("restore_lifecycle: symmetric projection check failed");
+
+    pf.RestoreInitMesh();
+    if (textureSource.fn != 2274 || deformed.fn != 2274)
+        return fail("restore_lifecycle: RestoreInitMesh did not restore original face count");
+    pf.symmetric_model = false;
+    pf.MakeMeshSymmetric(emptyPicked, false);
+    const auto asymUVs = parafashion_tex::projectSourceUVs(textureSource, deformed);
+    if (asymUVs.size() != deformed.face.size()
+        || countLongUvEdgeFaces(deformed, asymUVs, 0.12) != 0
+        || countWrongNormalCorners(textureSource, deformed, asymUVs) != 0)
+        return fail("restore_lifecycle: post-restore asymmetric projection check failed");
+
+    std::cout << "  [PASS] svg_dual_and_restore_lifecycle (exactBlue=" << exactBlue
+              << ", exactGreen=" << exactGreen << ", restoredFn=" << textureSource.fn << ")"
+              << std::endl;
+    return true;
+}
+
 } // namespace
 
 int main(int argc, char **argv)
@@ -855,6 +1215,9 @@ int main(int argc, char **argv)
     ok &= testIntraChartSelfSeam();
     ok &= testBackfaceSnappingPrevention();
     ok &= testDegenerateSourceFaceResilience();
+    ok &= testBakeSingleFaceFastPathAndScaledCanvas();
+    ok &= testThreeIslandJunctionAndDegenerateTargetNormal();
+    ok &= testSvgExporterDualPathAndRestoreLifecycle();
     ok &= testWet3DPaintedDiagnostic(fullBatch, outDir);
 
     if (!ok)
