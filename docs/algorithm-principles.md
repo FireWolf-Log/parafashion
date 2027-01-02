@@ -6,6 +6,7 @@
 - **相關文件**：
   - 左側控制面板參數與單位：[left-panel-parameters.md](left-panel-parameters.md)
   - 輸入網格規範與建議：[input-mesh-guide.md](input-mesh-guide.md)
+  - 貼圖轉移雙路徑架構（即時預覽與 SVG/PNG 匯出）：[texture-transfer.md](texture-transfer.md)
 
 > **主要參考原始碼**：`include/parafashion.h`、`include/symmetrizer.h`、`include/field_computation.h`、`include/parametrizer.h`、`src/myglwidget.cpp`、`configs/final_config.json`、`lib/xfield_tracer/tracing/patch_tracer.h`、`lib/xfield_tracer/tracing/patch_manager.h`、`lib/xfield_tracer/tracing/tracer_interface.h`、`lib/garment-flattening/include/param/cloth_param.h`、`lib/garment-flattening/src/param/cloth_param.cpp`、`lib/garment-flattening/include/param/bary_optimizer.h`、`lib/garment-flattening/src/param/bary_optimizer.cpp`、`lib/garment-flattening/src/param/multi_patch_param.cpp`、`lib/garment-flattening/src/param/metrics.cpp`、`lib/garment-flattening/src/param/param_utils.cpp`、`lib/garment-flattening/include/param/multiple_poses_param.h`。
 

@@ -239,7 +239,8 @@ public:
                                  const QImage &sourceTexture,
                                  float penwidth=2,
                                  float boundSize=15,
-                                 float fontsize=7)
+                                 float fontsize=7,
+                                 const TriMeshType *textureSource=nullptr)
     {
         //vcg::Box2<ScalarType> uv_box=vcg::tri::UV_Utils<CMesh>::PerWedgeUVBox(mesh);
         parafashion_log::ScopedStage log_stage(parafashion_log::Stage::Export);
@@ -353,7 +354,8 @@ public:
         const QSize canvas(pp.width, pp.height);
         if (!sourceUVs.empty() &&
             !parafashion_tex::embedPatternTexture(pathSVG, mesh, sourceUVs, sourceTexture,
-                                                scaleVal, QPointF(shift.X(), shift.Y()), canvas))
+                                                scaleVal, QPointF(shift.X(), shift.Y()), canvas,
+                                                textureSource))
             parafashion_log::logWarn(
                 std::string("Could not embed the pattern texture in ") +
                 (pathSVG ? pathSVG : ""));

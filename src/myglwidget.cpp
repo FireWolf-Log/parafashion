@@ -562,7 +562,9 @@ void DoGenerateSVG(std::string ProjM)
                                              pathPatch.c_str(),
                                              pathPatchPNG.c_str(),
                                              SVGTxt,
-                                             scale, sourceUVs, txt_image);
+                                             scale, sourceUVs, txt_image,
+                                             2, 15, 7,
+                                             HasTxt ? &textureSource : nullptr);
     //prepare the texure
     HasLayoutTxt=true;
     has_to_update_layout=true;

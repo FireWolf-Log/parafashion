@@ -5,9 +5,9 @@
 - **定義位置**：`src/myglwidget.cpp` 的 `InitBar()`（面板寬度約為視窗寬度的 `1/5`、高度為視窗高度的 `80%`，位於視窗左上角 `x = 10, y = 30`）。
 - **結構總覽**：面板以 3 條分隔線分為 **4 個區塊**，共 **50 個常駐控制項** + **1 個條件編譯控制項**（`Use Frames`，需啟用 `MULTI_FRAME` 才會出現）。
 - **分支範圍**：本文件對應目前分支 `feat/unit-handling`，包含本 fork 新增的 **`Symmetric Model`** 與 **`Model Unit`**。
-- **相關文件**：輸入網格與匯出規格請參閱 [input-mesh-guide.md](input-mesh-guide.md)。
+- **相關文件**：輸入網格與匯出規格請參閱 [input-mesh-guide.md](input-mesh-guide.md)；貼圖轉移雙路徑架構（即時預覽 vs. SVG/PNG 匯出）請參閱 [texture-transfer.md](texture-transfer.md)。
 
-> **主要參考原始碼**：`src/myglwidget.cpp`、`include/parafashion.h`、`include/field_computation.h`、`include/smooth_field_directional.h`、`include/parametrizer.h`、`include/animation_manager.h`、`include/svg_exporter.h`、`include/unit_scale.h`、`lib/xfield_tracer/tracing/patch_tracer.h`、`lib/xfield_tracer/tracing/patch_manager.h`、`lib/xfield_tracer/tracing/tracer_interface.h`、`lib/garment-flattening/src/param/multi_patch_param.cpp`、`lib/garment-flattening/src/param/cloth_param.cpp`、`lib/garment-flattening/src/param/bary_optimizer.cpp`、`lib/garment-flattening/src/param/metrics.cpp`、`lib/vcglib/vcg/complex/algorithms/parametrization/distortion.h`、`configs/final_config.json`。
+> **主要參考原始碼**：`src/myglwidget.cpp`、`src/pattern_texture.cpp`、`include/pattern_texture.h`、`include/parafashion.h`、`include/field_computation.h`、`include/smooth_field_directional.h`、`include/parametrizer.h`、`include/animation_manager.h`、`include/svg_exporter.h`、`include/unit_scale.h`、`lib/xfield_tracer/tracing/patch_tracer.h`、`lib/xfield_tracer/tracing/patch_manager.h`、`lib/xfield_tracer/tracing/tracer_interface.h`、`lib/garment-flattening/src/param/multi_patch_param.cpp`、`lib/garment-flattening/src/param/cloth_param.cpp`、`lib/garment-flattening/src/param/bary_optimizer.cpp`、`lib/garment-flattening/src/param/metrics.cpp`、`lib/vcglib/vcg/complex/algorithms/parametrization/distortion.h`、`configs/final_config.json`。
 
 ---
 
@@ -147,6 +147,7 @@
 - **變數／型別**：`textured`（Bool）
 - **預設值**：`false`
 - **運作說明**：當系統成功載入貼圖（優先搜尋模型同目錄的 `txt.png`，其次解析 `.obj` 對應 `.mtl` 中的 `map_Kd`）時，啟用本選項會在 3D 網格與 2D UV 預覽上繪製貼圖。若未載入貼圖則無視覺效果。
+- **即時預覽與匯出的差異**：經過對稱化或切版平滑後，3D 與 2D 即時預覽透過 `parafashion_tex::projectSourceUVs()` 以**法向量感知 + 單 UV 島限制**快速重算角點 UV（不增生額外三角面），因此能完全避免跨島圖集縫隙撕裂與背面透色；但對少數正好跨過原始 UV 縫線的三角面，即時視窗在縫線邊緣可能呈現輕微的局部貼圖壓縮／拉扯。最終製作等級的逐像素精確貼圖請使用 **`Generate SVG`**（或 **`Save Data`**）匯出，詳見 [texture-transfer.md](texture-transfer.md)。
 
 ### 5. `Rotate`
 - **變數／型別**：`do_rotate`（Bool）
@@ -465,7 +466,7 @@
 - **回呼／函式**：Button → `GenerateSVG` → `DoGenerateSVG()`
 - **輸出檔案**（以去除副檔名的原檔路徑 `<stem>` 為前綴）：
   - `<stem>_patch.txt`：第 1 行為總面數，後續每行紀錄該面的裁片編號（`face.Q()`）。
-  - `<stem>_patch.svg`：向量版型檔，內建固定物理輸出尺寸（單位皆為 **`mm`**）：原始裁片輪廓線寬 `2 mm`、外擴縫份輪廓 `boundSize = 15 mm`、縫合對位標記（`X` 與編號，字高 `7 mm`、沿縫線間距 `28 mm`），並自動計算涵蓋所有輪廓與文字的留白畫布（預設 `40 mm`，下限 `30 mm`）。
+  - `<stem>_patch.svg`：向量版型檔，內建固定物理輸出尺寸（單位皆為 **`mm`**）：原始裁片輪廓線寬 `2 mm`、外擴縫份輪廓 `boundSize = 15 mm`、縫合對位標記（`X` 與編號，字高 `7 mm`、沿縫線間距 `28 mm`），並自動計算涵蓋所有輪廓與文字的留白畫布（預設 `40 mm`，下限 `30 mm`）。若模型已載入貼圖（`HasTxt == true`），`DoGenerateSVG()` 會傳入對齊後的原始 3D 表面 `textureSource`，由 `parafashion_tex::bakePattern()` 對每個輸出像素執行**逐像素 3D 表面重投影（法向量感知）**再內嵌為 Base64 PNG 圖層，確保跨原始 UV 縫線處零撕裂、零背面透色且無即時預覽的縫線邊緣壓縮（詳見 [texture-transfer.md](texture-transfer.md)）。
   - `<stem>_patch.png`：從 SVG 渲染至最大 `4000 × 4000 px` 等比例縮放的白底預覽圖，並同步載入成為 3D 視窗右下角的版面預覽貼圖（當 `Draw 3D Mesh` 與 `Draw UV Mesh` 皆開啟時顯示）。
 
 ### 49. `Save Data`

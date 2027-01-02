@@ -110,3 +110,29 @@ add_executable(test_stage_logger
 target_include_directories(test_stage_logger PRIVATE include lib/garment-flattening/include)
 target_link_libraries(test_stage_logger PRIVATE spdlog::spdlog ${CMAKE_DL_LIBS})
 add_test(NAME test_stage_logger COMMAND test_stage_logger)
+
+if(EXISTS "${CMAKE_CURRENT_SOURCE_DIR}/tests/test_texture_projection.cpp")
+  add_executable(test_texture_projection
+    tests/test_texture_projection.cpp
+    src/pattern_texture.cpp
+    src/xerror_limiter.cpp
+    lib/vcglib/wrap/ply/plylib.cpp
+    lib/vcglib/wrap/qt/Outline2ToQImage.cpp
+    lib/Clipper/clipper.cpp)
+  target_include_directories(test_texture_projection PRIVATE include lib/garment-flattening/include)
+  target_link_libraries(test_texture_projection PRIVATE
+    Qt5::Widgets
+    Qt5::Svg
+    ${OPENGL_LIBRARIES}
+    vcglib
+    libglew_static
+    nlohmann_json
+    woven_param
+    spdlog::spdlog
+    ${CMAKE_DL_LIBS})
+  add_test(NAME test_texture_projection
+    COMMAND test_texture_projection
+    WORKING_DIRECTORY ${CMAKE_SOURCE_DIR})
+  set_tests_properties(test_texture_projection PROPERTIES
+    ENVIRONMENT "QT_QPA_PLATFORM=offscreen")
+endif()
