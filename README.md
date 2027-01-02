@@ -142,6 +142,10 @@ A mesh with no source UVs, such as the bundled `data/wet/wet.obj`, still works
 with the usual patch colors. For full architecture details, trade-offs, and mesh
 requirements, see [`docs/texture-transfer.md`](docs/texture-transfer.md).
 
+#### Auxiliary Python Environments (`env/`)
+
+Building, running, and testing (`ctest`) Parafashion itself only require the C++/Qt5/OpenGL toolchain (or Docker). Reproducible `uv`-locked Python environments for offline helper and diagnostic asset-generation scripts live under [`env/`](env/README.md) — for example, [`env/diagnostic-texture/`](env/diagnostic-texture/) is only needed when regenerating the 3D-painted diagnostic texture dataset in [`data/texture_diagnostic_test/`](data/texture_diagnostic_test/README.md). See [`env/README.md`](env/README.md) for the complete list and exact usage instructions.
+
 ### Input 3D Model Units & SVG Scale
 
 Parafashion does not guess the physical unit of your input 3D mesh. Instead, use the **`Model Unit`** combobox in the left control panel (directly above **`Generate SVG`**) to declare the unit of the imported model when exporting patterns in millimeters:

@@ -7,3 +7,6 @@ data/*
 *.idx
 logs/
 core
+.venv/
+env/**/.venv/
+__pycache__/
